@@ -1,8 +1,9 @@
 import {
   CODE_ALPHABET, CODE_LENGTH,
-  type ApiError, type CreateRoomResponse, type ErrorCode, type JoinRequest,
+  type ApiError, type CreateRoomRequest, type CreateRoomResponse, type ErrorCode, type JoinRequest,
 } from '../shared/protocol';
 
+import { isHuman } from './human';
 import { stats } from './stats';
 import { browserOf, deviceOf, isBrowser } from './visitor';
 
@@ -10,7 +11,7 @@ export { Room } from './room';
 export { Stats } from './stats';
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
-  bad_name: 400, bad_request: 400, rate_limited: 429, room_not_found: 404,
+  bad_name: 400, bad_request: 400, rate_limited: 429, not_human: 403, room_not_found: 404,
   name_taken: 409, room_full: 409, game_started: 409,
 };
 
@@ -36,7 +37,18 @@ export function clientKey(request: Request): string {
   return full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, '')).join(':');
 }
 
+const notHuman = () => error('not_human', 'The human check did not go through. Try again, or reload the page if you cannot see it.');
 const tooFast = () => error('rate_limited', 'Too many attempts. Wait a minute and try again.');
+
+/**
+ * Paths that match no file. Screens like /j/ABC234 all get the one page. A missing file must be a
+ * real 404: right after a deploy a script can be briefly unavailable, and browsers would keep the
+ * page's HTML in its place for a year.
+ */
+function page(request: Request, env: Env, url: URL): Promise<Response> | Response {
+  if (/\.\w+$/.test(url.pathname)) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+  return env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method, headers: request.headers }));
+}
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -47,6 +59,8 @@ export default {
     if (url.pathname === '/api/rooms') {
       if (request.method !== 'POST') return error('bad_request', 'Use POST.', 405);
       if (!(await env.CREATE_LIMITER.limit({ key })).success) return tooFast();
+      const body = await request.json<CreateRoomRequest | null>().catch(() => null);
+      if (!(await isHuman(request, env, body?.human, 'host'))) return notHuman();
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = newCode();
         const hostToken = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(code, isBrowser(ua));
@@ -70,7 +84,7 @@ export default {
     }
 
     const match = /^\/api\/rooms\/([^/]+)\/(join|ws)$/.exec(url.pathname);
-    if (!match) return error('bad_request', 'Not found.', 404);
+    if (!match) return url.pathname.startsWith('/api/') ? error('bad_request', 'Not found.', 404) : page(request, env, url);
     const code = match[1]!.toUpperCase();
     const known = code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c));
 
@@ -84,6 +98,7 @@ export default {
       } catch {
         return error('bad_request', 'That request could not be read.');
       }
+      if (!(await isHuman(request, env, body?.human, 'join'))) return notHuman();
       const result = await env.ROOMS.get(env.ROOMS.idFromName(code)).join(body?.name);
       return result.ok ? json(result.value, 201) : error(result.code, result.message);
     }

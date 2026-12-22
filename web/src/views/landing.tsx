@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { CODE_LENGTH } from '../../../shared/protocol';
+import { useHumanCheck } from '../human';
 import { go } from '../main';
 import { createRoom } from '../net';
 import { unlockSound } from '../sound';
@@ -13,6 +14,7 @@ const GUESTS = Array.from({ length: 11 }, (_, i) => ({
 export function Landing() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const human = useHumanCheck('host');
   const last = lastSeat();
   const ready = code.length === CODE_LENGTH;
 
@@ -48,16 +50,18 @@ export function Landing() {
       </form>
 
       <div class="or"><span>or</span></div>
-      <Button onClick={async () => {
+      {human.element}
+      <Button disabled={!human.ready} onClick={async () => {
         unlockSound();
         try {
-          const { code, hostToken } = await createRoom();
+          const { code, hostToken } = await createRoom(human.token);
           saveSeat(code, 'host', hostToken);
           go(`/h/${code}`);
         } catch (e) {
           setError((e as Error).message);
+          human.renew();
         }
-      }}>Host a game</Button>
+      }}>{human.ready ? 'Host a game' : 'Checking that you are human…'}</Button>
 
       <details class="how">
         <summary>How it works</summary>

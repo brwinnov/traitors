@@ -16,7 +16,9 @@
   },
   "assets": {
     "directory": "dist",
-    "not_found_handling": "single-page-application",
+    // Anything that is not a file goes to the Worker, which serves the page or a 404.
+    "binding": "ASSETS",
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*"]
   },
 

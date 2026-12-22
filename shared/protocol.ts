@@ -66,7 +66,10 @@ export function autoTraitors(players: number): number {
 
 /* ------------------------------------------------------------------ HTTP */
 
-/** POST /api/rooms */
+/** POST /api/rooms. `human` is the Turnstile token. */
+export interface CreateRoomRequest {
+  human?: string;
+}
 export interface CreateRoomResponse {
   code: string;
   hostToken: string;
@@ -74,6 +77,7 @@ export interface CreateRoomResponse {
 /** POST /api/rooms/:code/join */
 export interface JoinRequest {
   name: string;
+  human?: string;
 }
 export interface JoinResponse {
   playerId: string;
@@ -143,6 +147,7 @@ export type ErrorCode =
   | 'room_not_found'
   | 'game_started'
   | 'rate_limited'
+  | 'not_human'
   | 'not_allowed'
   | 'wrong_phase'
   | 'bad_target'

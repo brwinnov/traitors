@@ -29,9 +29,16 @@ for (let i = 0; i < 20; i++) {
   await sleep(3000);
 }
 check(`version ${version} is live`, version && (!run || version.endsWith(`-${run}`)));
+check('a missing file is a 404', (await fetch(`${site}/assets/missing.js`)).status === 404);
+if (process.env.TURNSTILE_SITE_KEY) {
+  const res = await fetch(`${site}/api/rooms`, { method: 'POST', body: '{}' });
+  check('a script without the human check is turned away', res.status === 403);
+}
 check('the stats answer', Number.isInteger((await (await fetch(`${site}/api/stats`)).json()).visitors));
 
-const post = async (path, body) => (await fetch(site + path, { method: 'POST', body: JSON.stringify(body ?? {}) })).json();
+const post = async (path, body) => (await fetch(site + path, {
+  method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'x-smoke-key': process.env.SMOKE_KEY ?? '' },
+})).json();
 
 function connect(code, token) {
   const ws = new WebSocket(`${site.replace(/^http/, 'ws')}/api/rooms/${code}/ws?token=${token}`);

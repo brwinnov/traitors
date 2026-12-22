@@ -11,6 +11,10 @@ const build = { version: `${date}-${GITHUB_RUN_NUMBER ?? 'dev'}`, builtAt: now.t
 
 export default defineConfig({
   root: 'web',
-  define: { __BUILD__: JSON.stringify(build) },
+  define: {
+    __BUILD__: JSON.stringify(build),
+    // Public by design. Without it the pages show no human check.
+    __TURNSTILE_KEY__: JSON.stringify(process.env.TURNSTILE_SITE_KEY ?? null),
+  },
   build: { outDir: '../dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
 });

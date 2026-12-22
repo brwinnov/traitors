@@ -275,3 +275,6 @@ form.inline, form.join { display: flex; flex-direction: column; gap: .7rem; }
 .days [aria-pressed='true'] span { background: var(--candle); }
 .days [aria-pressed='true'] { background: #ffffff12; }
 .days-axis { display: flex; justify-content: space-between; color: var(--soft); font-size: 1rem; }
+
+.human { min-height: 65px; }
+.human .alert { margin-top: .6rem; }

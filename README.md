@@ -95,6 +95,14 @@ Players who are out watch the rest without learning any secrets.
 
 A game needs 6 to 20 players.
 
+## Human check
+
+Hosting and joining go through [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/), which keeps bots out. Most people only see a box that ticks itself.
+
+The GitHub deploy creates the widget and passes its keys along. For that, the Cloudflare token also needs the permission Account, **Turnstile**, Edit. Without it the site still deploys, with no check. Local development has no check either.
+
+If Turnstile itself is down, people are let in and only the rate limits apply.
+
 ## Stats and version
 
 The small icon in the bottom right corner of the front page opens `/stats`: visitor totals by country, city, device and browser, games started, and the version now live.

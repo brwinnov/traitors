@@ -21,8 +21,8 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export const createRoom = () => post<CreateRoomResponse>('/api/rooms');
-export const joinRoom = (code: string, name: string) => post<JoinResponse>(`/api/rooms/${code}/join`, { name });
+export const createRoom = (human?: string) => post<CreateRoomResponse>('/api/rooms', { human });
+export const joinRoom = (code: string, name: string, human?: string) => post<JoinResponse>(`/api/rooms/${code}/join`, { name, human });
 
 /** Why a connection ended for good. */
 export type Ending = 'replaced' | 'kicked' | 'bad_token' | 'gone';

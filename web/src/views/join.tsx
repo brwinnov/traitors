@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { useHumanCheck } from '../human';
 import { go } from '../main';
 import { joinRoom, useRoom, type Ending } from '../net';
 import { unlockSound } from '../sound';
@@ -34,6 +35,7 @@ function JoinForm({ code, notice, onJoined }: { code: string; notice: string | n
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const human = useHumanCheck('join');
   return (
     <main class="page landing" data-sky="night">
       <div class="sky" aria-hidden="true"><i class="moon" /></div>
@@ -46,16 +48,18 @@ function JoinForm({ code, notice, onJoined }: { code: string; notice: string | n
         unlockSound();
         setBusy(true);
         try {
-          onJoined((await joinRoom(code, name)).playerToken);
+          onJoined((await joinRoom(code, name, human.token)).playerToken);
         } catch (err) {
           setError((err as Error).message);
           setBusy(false);
+          human.renew();
         }
       }}>
         <label for="name">Your name, as the others know you</label>
         <input id="name" value={name} maxLength={20} autocomplete="nickname" autofocus enterkeyhint="go"
           onInput={(e) => setName(e.currentTarget.value)} />
-        <Button submit kind="main" disabled={busy || name.trim().length < 2}>Enter the castle</Button>
+        {human.element}
+        <Button submit kind="main" disabled={busy || !human.ready || name.trim().length < 2}>{human.ready ? 'Enter the castle' : 'Checking that you are human…'}</Button>
       </form>
       {seatToken(code, 'host') && (
         <p class="dim">You are hosting this game. <a href={`/h/${code}`} onClick={(e) => { e.preventDefault(); go(`/h/${code}`); }}>Open the host dashboard</a></p>
