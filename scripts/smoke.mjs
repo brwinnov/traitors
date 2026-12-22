@@ -50,17 +50,22 @@ if (process.env.TURNSTILE_SITE_KEY) {
 }
 check('the stats answer', Number.isInteger((await (await fetch(`${site}/api/stats`)).json()).visitors));
 
-async function post(path, body) {
+async function post(path, body, tries = 40) {
   const res = await fetch(site + path, {
     method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'x-smoke-key': process.env.SMOKE_KEY ?? '' },
   });
   const reply = await res.json();
+  // A server that still runs the old version knows only the old smoke key. Visitors never notice.
+  if (reply.error === 'not_human' && tries > 1) {
+    await sleep(2000);
+    return post(path, body, tries - 1);
+  }
   if (!res.ok) console.log(`     ${path.split('/').pop()} was refused: ${res.status} ${reply.error}`);
   return reply;
 }
 
 function connect(code, token) {
-  const ws = new WebSocket(`${site.replace(/^http/, 'ws')}/api/rooms/${code}/ws?${token ? `token=${token}` : 'tv=1'}`);
+  const ws = new WebSocket(`${site.replace(/^http/, 'ws')}/api/rooms/${code}/ws?${token === null ? 'tv=1' : `token=${token}`}`);
   const client = { state: null, act: (intent) => ws.send(JSON.stringify({ id: 1, intent })), close: () => { client.closing = true; ws.close(); } };
   ws.onclose = (e) => client.closing || console.log(`     a connection closed early: ${e.code} ${e.reason}`);
   ws.onmessage = (e) => {
