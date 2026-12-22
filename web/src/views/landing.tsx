@@ -66,11 +66,19 @@ export function Landing() {
       <details class="how">
         <summary>How it works</summary>
         <ol>
-          <li>The host opens a room and shares the link in your Discord or WhatsApp group.</li>
-          <li>Everyone stays on the voice call and keeps this page open on their own phone or computer.</li>
+          <li>Get 6 to 20 friends on a voice call, or together in one room.</li>
+          <li>The host taps "Host a game" and shares the link, the code or the QR code. Everyone joins on their own phone or computer.</li>
           <li>A few players are secretly Traitors. By day, everyone argues and votes someone out. By night, the Traitors murder.</li>
           <li>The Faithful win by banishing every Traitor. The Traitors win once they are half of those left.</li>
         </ol>
+        <h2>In one room, with a TV</h2>
+        <p>A TV or projector can be the Great Hall, a shared game board that never shows a secret.</p>
+        <ol>
+          <li>The host turns on "Show the Great Hall on a TV" in the host controls.</li>
+          <li>In the TV's web browser, open <a href="/tv" onClick={(e) => { e.preventDefault(); go('/tv'); }}>{location.host}/tv</a> and enter the game code.</li>
+          <li>Everyone scans the QR code on the TV and plays on their own phone. The host stays in control from theirs.</li>
+        </ol>
+        <p><a href="https://github.com/brwinnov/traitors/blob/main/HOW_TO_PLAY.md" rel="noreferrer">Read the full guide</a></p>
       </details>
       {/* The AGPL asks that everyone who plays over the network can get the source. */}
       <p class="dim"><a href="https://github.com/brwinnov/traitors" rel="noreferrer">Source code</a>, free under the AGPL-3.0</p>

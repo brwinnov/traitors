@@ -1,6 +1,6 @@
 # How to play Traitors Night
 
-A game of secret roles for 6 to 20 friends on a voice call. You talk on Discord, WhatsApp or any other call. The site, **https://traitors.brwinnov.app**, handles the roles, votes, timers and reveals.
+A game of secret roles for 6 to 20 friends, on a voice call or together in one room. On a call, you talk on Discord, WhatsApp or anything else. In one room, a TV can be the [game board](#the-great-hall-playing-in-one-room-with-a-tv). The site, **https://traitors.brwinnov.app**, handles the roles, votes, timers and reveals.
 
 A few players are secretly **Traitors**. Everyone else is **Faithful**.
 
@@ -9,7 +9,7 @@ A few players are secretly **Traitors**. Everyone else is **Faithful**.
 
 ## A full game, start to finish
 
-This example has 8 players and the default settings.
+This example has 8 players on a voice call and the default settings.
 
 ### 1. Set up
 
@@ -71,13 +71,30 @@ The site picks them at random when the host presses Start. About a quarter of th
 
 For a living room or a corner of a pub. A TV or projector becomes the Great Hall, a shared screen that is safe for all to see, and everyone plays on their own phone.
 
-1. Host a game on your phone and turn on **Show the Great Hall on a TV** in your host controls. You can turn it on or off at any time.
-2. In the TV's web browser, open **traitors.brwinnov.app/tv** and type the six-character code. A laptop plugged into the TV works too.
-3. The TV shows a QR code. Everyone scans it, or types the code on their phone.
+### Link the TV to your game
 
-From then on the TV shows the day, the clock, the vote count, who was banished or murdered, and who won. It never shows a role that is still secret, a vote that is still open, or what the Traitors are doing. The host runs the game from their phone.
+The game code is the link. The TV needs no login and no pairing.
 
-**Nights work differently.** With nobody hidden behind a camera, the only people tapping would be the Traitors. So everyone gets a list to tap at night. The Traitors choose a victim, and everyone else picks who they suspect, which is not sent anywhere. Look only at your own phone and keep tapping until morning.
+1. On your phone, open **traitors.brwinnov.app** and tap **Host a game**.
+2. In your host controls, find **The Great Hall** and turn on **Show the Great Hall on a TV**. You can turn it on or off at any time.
+3. In the TV's web browser, open **traitors.brwinnov.app/tv**, type the six-character code and press **Enter the hall**. You can also open `traitors.brwinnov.app/tv/CODE`, with your own code in place of `CODE`.
+4. Your phone shows **Connected**. If you opened the TV page before turning on the switch, the TV waits and joins by itself.
+
+If the TV's browser is old or awkward, plug a laptop into the TV or projector and open the same page there.
+
+### Use it during the game
+
+- **Before the start,** leave the TV on its QR code. Everyone scans it, or types the code on their phone, and their names appear on the TV.
+- **For the best show,** press **Full screen** at the top right of the TV. The sound switch is beside it. The host's phone stays quiet while a TV is connected.
+- **During play,** watch the TV for the day, the clock, the vote count, who was banished or murdered, and who won. Use your phone for your role and your choices.
+- **The host runs the game from their phone.** Keep that phone private, and do not mirror or cast it to the TV, because it can show secrets.
+- **To play again** with the same players, leave the TV as it is. A brand new game has a new code, so type that one on the TV.
+
+The TV never shows a role that is still secret, a vote that is still open, or what the Traitors are doing.
+
+### Nights in one room
+
+With nobody hidden behind a camera, the only people tapping would be the Traitors. So everyone gets a list to tap at night. The Traitors choose a victim, and everyone else picks who they suspect, which is not sent anywhere. Look only at your own phone and keep tapping until morning.
 
 ## If the host plays too
 
