@@ -6,6 +6,8 @@ It is a fan-made game inspired by the TV show *The Traitors* and is not connecte
 
 Runs on one Cloudflare Worker with one Durable Object per room. No database, no accounts, no other services.
 
+**New here? Read [How to play](HOW_TO_PLAY.md).**
+
 ## Run it locally
 
 Needs Node 22 or newer.
