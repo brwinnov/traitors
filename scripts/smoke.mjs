@@ -17,18 +17,23 @@ for (let i = 0; i < 30; i++) {
 const html = page?.ok ? await page.text() : '';
 check('the site answers', html.includes('Traitors Night'));
 
-// The previous version can linger for a few seconds after a deploy.
+// The previous version can linger after a deploy, and the two take turns answering for a while.
+// It also holds an older smoke key. So wait until the new one has answered several times in a row.
 const run = process.env.GITHUB_RUN_NUMBER;
 let version;
-for (let i = 0; i < 20; i++) {
+let inARow = 0;
+for (let i = 0; i < 40 && inARow < 6; i++) {
   const fresh = await (await fetch(site, { cache: 'no-store' })).text();
   const script = /src="(\/assets\/[^"]+\.js)"/.exec(fresh)?.[1];
   version = script && /\d{4}\.\d\d\.\d\d-\w+/.exec(await (await fetch(site + script)).text())?.[0];
-  if (version && (!run || version.endsWith(`-${run}`))) break;
-  console.log(`     serving ${version ?? 'a build without a version'}, waiting`);
-  await sleep(3000);
+  if (version && (!run || version.endsWith(`-${run}`))) inARow++;
+  else {
+    inARow = 0;
+    console.log(`     serving ${version ?? 'a build without a version'}, waiting`);
+  }
+  await sleep(1500);
 }
-check(`version ${version} is live`, version && (!run || version.endsWith(`-${run}`)));
+check(`version ${version} is live`, inARow === 6);
 check('a missing file is a 404', (await fetch(`${site}/assets/missing.js`)).status === 404);
 if (process.env.TURNSTILE_SITE_KEY) {
   const res = await fetch(`${site}/api/rooms`, { method: 'POST', body: '{}' });
@@ -36,13 +41,19 @@ if (process.env.TURNSTILE_SITE_KEY) {
 }
 check('the stats answer', Number.isInteger((await (await fetch(`${site}/api/stats`)).json()).visitors));
 
-const post = async (path, body) => (await fetch(site + path, {
-  method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'x-smoke-key': process.env.SMOKE_KEY ?? '' },
-})).json();
+async function post(path, body) {
+  const res = await fetch(site + path, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'x-smoke-key': process.env.SMOKE_KEY ?? '' },
+  });
+  const reply = await res.json();
+  if (!res.ok) console.log(`     ${path.split('/').pop()} was refused: ${res.status} ${reply.error}`);
+  return reply;
+}
 
 function connect(code, token) {
   const ws = new WebSocket(`${site.replace(/^http/, 'ws')}/api/rooms/${code}/ws?token=${token}`);
-  const client = { state: null, act: (intent) => ws.send(JSON.stringify({ id: 1, intent })), close: () => ws.close() };
+  const client = { state: null, act: (intent) => ws.send(JSON.stringify({ id: 1, intent })), close: () => { client.closing = true; ws.close(); } };
+  ws.onclose = (e) => client.closing || console.log(`     a connection closed early: ${e.code} ${e.reason}`);
   ws.onmessage = (e) => {
     const event = JSON.parse(e.data);
     if (event.t === 'state') client.state = event.state;
