@@ -19,7 +19,8 @@ export function JoinPage({ code }: { code: string }) {
         setNotice({
           kicked: 'You are no longer in this room. You can join again under a new name.',
           bad_token: 'Your seat in this room is gone. Join again to get a new one.',
-          gone: 'That game has ended and its room is closed.',
+          tv_off: '', // only a shared screen gets this
+  gone: 'That game has ended and its room is closed.',
           replaced: '',
         }[why]);
       }} />

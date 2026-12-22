@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ClientState, Phase } from '../../../shared/protocol';
 import type { Room } from '../net';
 import { playPhase, unlockSound } from '../sound';
-import { soundPref, type SeatKind } from '../storage';
+import { soundPref, type ScreenKind, type SeatKind } from '../storage';
 import {
   BannerToast, Button, Castle, Clock, PlayerList, PlayerPicker, RoleArt, RoleTag, VoteSummary, nameOf, names, plural, roleText,
 } from '../ui';
@@ -14,14 +14,13 @@ export const SKY: Record<Phase, string> = {
   NIGHT: 'night', DAWN_REVEAL: 'dawn', GAME_OVER: 'dusk',
 };
 
-/** The frame around every in-game screen: sky, castle, connection status, sound switch. */
-export function Frame({ room, kind, title, children }: { room: Room; kind: SeatKind; title: ComponentChildren; children: ComponentChildren }) {
-  const s = room.state!;
+/** What every game screen needs besides its content: sounds, and a display that stays awake. */
+export function useStage(kind: ScreenKind, s: ClientState, muted = false): [boolean, () => void] {
   const [sound, setSound] = useState(() => soundPref.get(kind));
   const heard = useRef<string | null>(null);
   const moment = `${s.phase}:${s.round}:${s.vote?.stage ?? 0}`;
   useEffect(() => {
-    if (sound && heard.current !== null && heard.current !== moment) playPhase(s.phase);
+    if (sound && !muted && heard.current !== null && heard.current !== moment) playPhase(s.phase);
     heard.current = moment;
   }, [moment]);
   useEffect(() => {
@@ -44,22 +43,31 @@ export function Frame({ room, kind, title, children }: { room: Room; kind: SeatK
     };
   }, []);
 
+  return [sound, () => {
+    unlockSound();
+    soundPref.set(kind, !sound);
+    setSound(!sound);
+  }];
+}
+
+/** The frame around every in-game screen: sky, castle, connection status, sound switch. */
+export function Frame({ room, kind, title, children }: { room: Room; kind: SeatKind; title: ComponentChildren; children: ComponentChildren }) {
+  const s = room.state!;
+  // With a TV in the room, the TV makes the noise.
+  const [sound, toggleSound] = useStage(kind, s, (s.host?.tvs ?? 0) > 0);
+
   return (
     <div class={`page game ${kind}`} data-sky={SKY[s.phase]}>
       <div class="sky" aria-hidden="true"><i class="moon" /></div>
       <header class="bar">
         <span class="code">{s.code}</span>
         <span class={`link ${room.online ? '' : 'bad'}`} role="status">{room.online ? '' : 'Reconnecting…'}</span>
-        <button type="button" class="icon-btn" aria-pressed={sound} onClick={() => {
-          unlockSound();
-          soundPref.set(kind, !sound);
-          setSound(!sound);
-        }}>Sound {sound ? 'on' : 'off'}</button>
+        <button type="button" class="icon-btn" aria-pressed={sound} onClick={toggleSound}>Sound {sound ? 'on' : 'off'}</button>
       </header>
       <Castle players={s.players} slow={s.phase === 'BANISH_REVEAL' || s.phase === 'DAWN_REVEAL'} />
       <div class="heading">
         <h1>{title}</h1>
-        <Clock state={s} skew={room.skew} sound={sound} />
+        <Clock state={s} skew={room.skew} sound={sound && !s.host?.tvs} />
       </div>
       {/* During the day a player already has the challenge on screen. */}
       <BannerToast phase={s.phase} banner={kind === 'player' && s.phase === 'DAY_DISCUSSION' && s.banner?.text === s.challenge ? null : s.banner} />
@@ -112,6 +120,7 @@ export function PlayerPhase({ room }: { room: Room }) {
     case 'NIGHT':
       if (me.offer) return <Offer room={room} />;
       if (me.traitor) return <TraitorNight room={room} />;
+      if (s.tv && me.alive) return <Decoy state={s} />;
       return <Asleep state={s} />;
     case 'GAME_OVER': return <GameOver state={s} />;
   }
@@ -121,7 +130,7 @@ function LobbyWait({ room }: { room: Room }) {
   const s = room.state!;
   return (
     <>
-      <p class="lead">You are in. Stay on the call; the host starts when everyone has arrived.</p>
+      <p class="lead">You are in. {s.tv ? 'Watch the big screen' : 'Stay on the call'}; the host starts when everyone has arrived.</p>
       <section class="panel">
         <h2>{plural(s.players.length, 'guest')}</h2>
         <PlayerList state={s} />
@@ -191,7 +200,7 @@ function Day({ room }: { room: Room }) {
     <>
       <p class="lead">{s.finalRound
         ? 'One last vote. If a Traitor is still among you afterwards, the Traitors win.'
-        : 'Talk it through on the call. Who is lying?'}</p>
+        : `Talk it through${s.tv ? '' : ' on the call'}. Who is lying?`}</p>
       {s.challenge && <section class="panel challenge"><h2>Challenge</h2><p>{s.challenge}</p></section>}
       <MyRole state={s} />
       {recruit?.round === s.round - 1 && recruit.status !== 'pending' && (
@@ -268,8 +277,28 @@ function Asleep({ state: s }: { state: ClientState }) {
     <div class="asleep">
       <svg viewBox="0 0 120 50" aria-hidden="true"><path d="M10 14q50 44 100 0M26 28l-7 9M46 36l-3 10M74 36l3 10M94 28l7 9" /></svg>
       <p class="asleep-title">{s.you!.alive ? 'Close your eyes' : 'The castle sleeps'}</p>
-      <p>{s.you!.alive ? 'Stay silent on the call and keep this page open. Look again when the clock runs out.' : 'Say nothing on the call.'}</p>
+      <p>{s.you!.alive ? 'Stay silent on the call and keep this page open. Look again when the clock runs out.' : 'Say nothing, and give nothing away.'}</p>
     </div>
+  );
+}
+
+/**
+ * In one room, the only people tapping at night would be the Traitors. So everyone gets a list
+ * that looks and works like theirs. The choice never leaves the phone.
+ */
+function Decoy({ state: s }: { state: ClientState }) {
+  const [pick, setPick] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  return (
+    <>
+      <p class="lead">Who do you suspect? Say nothing out loud.</p>
+      <p class="dim">Only you see this. Everyone taps at night, so the Traitors do not stand out. Keep tapping until the clock runs out.</p>
+      <PlayerPicker state={s} ids={s.players.filter((p) => p.alive && p.id !== s.you!.id).map((p) => p.id)} selected={pick ? [pick] : []} tone="danger"
+        onPick={(id) => { setPick(id); setDone(false); }} />
+      {done
+        ? <p class="lead">Noted. You can still change your mind.</p>
+        : <Button kind="danger" disabled={!pick} onClick={() => setDone(true)}>{pick ? `Suspect ${nameOf(s, pick)}` : 'Choose a suspect'}</Button>}
+    </>
   );
 }
 

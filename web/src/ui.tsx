@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import qrcode from 'qrcode-generator';
 import type { Banner, ClientState, Phase, PlayerView, Role, TimerView, VoteResult } from '../../shared/protocol';
 import { playTick } from './sound';
 
@@ -69,6 +70,20 @@ export function Clock({ state, skew, sound }: { state: ClientState; skew: number
 }
 
 /* ---------------------------------------------------------- shared pieces */
+
+export function QrCode({ text }: { text: string }) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const size = qr.getModuleCount();
+  let path = '';
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
+  return (
+    <svg class="qr" viewBox={`-3 -3 ${size + 6} ${size + 6}`} role="img" aria-label="QR code for the join link" shape-rendering="crispEdges">
+      <rect x="-3" y="-3" width={size + 6} height={size + 6} fill="#f0ead8" /><path d={path} fill="#0b1020" />
+    </svg>
+  );
+}
 
 export function Button(props: {
   children: ComponentChildren; onClick?: () => unknown; kind?: 'main' | 'danger' | 'quiet';

@@ -14,11 +14,12 @@ const BANNER_TTL_MS = 60_000;
 export interface Presence {
   players: Set<string>;
   host: boolean;
+  tvs: number;
 }
 
 export function project(s: GameState, viewer: Actor, presence: Presence, now: number): ClientState {
   const isHost = viewer.kind === 'host';
-  const selfId = isHost ? s.hostPlayerId : viewer.id;
+  const selfId = viewer.kind === 'player' ? viewer.id : isHost ? s.hostPlayerId : null;
   const me = s.players.find((p) => p.id === selfId) ?? null;
   const over = s.phase === 'GAME_OVER';
 
@@ -78,6 +79,7 @@ export function project(s: GameState, viewer: Actor, presence: Presence, now: nu
         : null,
     night: omniscient && s.night ? { choices: s.night.choices, confirmed: s.night.confirmed } : null,
     headId: omniscient ? s.headId : null,
+    tvs: presence.tvs,
     log: s.log.filter((e) => !e.secret || omniscient || over).map(entryView),
   });
 
@@ -98,6 +100,7 @@ export function project(s: GameState, viewer: Actor, presence: Presence, now: nu
     },
     players,
     hostConnected: presence.host,
+    tv: s.tv === true,
     you: me && {
       id: me.id,
       alive: me.alive,

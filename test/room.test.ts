@@ -21,8 +21,8 @@ class Client {
   private replies = new Map<number, ServerEvent>();
   private constructor(readonly ws: WebSocket) {}
 
-  static async open(code: string, token: string) {
-    const res = await SELF.fetch(`https://x/api/rooms/${code}/ws?token=${token}`, {
+  static async open(code: string, token: string | null) {
+    const res = await SELF.fetch(`https://x/api/rooms/${code}/ws?${token === null ? 'tv=1' : `token=${token}`}`, {
       headers: { upgrade: 'websocket', 'cf-connecting-ip': freshIp() },
     });
     const c = new Client(res.webSocket!);
@@ -126,6 +126,25 @@ describe('sockets', () => {
     });
     expect(await host.send({ t: 'host.announce', text: 'one more' })).toMatchObject({ t: 'error', code: 'rate_limited' });
     expect(await host.send({ t: 'host.settings', patch: {} })).toMatchObject({ t: 'ack' });
+  });
+
+  it('lets a TV watch only while the host allows it', async () => {
+    const { code, hostToken } = await (await post('/api/rooms')).json<{ code: string; hostToken: string }>();
+    const host = await Client.open(code, hostToken);
+    expect((await Client.open(code, null)).closed).toBe(CLOSE.TV_OFF);
+    await host.send({ t: 'host.tv', on: true });
+    const tv = await Client.open(code, null);
+    expect(tv.state).toMatchObject({ code, tv: true, you: null, host: null });
+    await until(() => host.state.host!.tvs === 1);
+    expect(await tv.send({ t: 'host.start' })).toMatchObject({ t: 'error', code: 'not_allowed' });
+    for (let i = 0; i < 4; i++) await Client.open(code, null);
+    await until(() => host.state.host!.tvs === 3);
+    expect(host.state.host!.tvs).toBe(3);
+    const last = await Client.open(code, null);
+    await host.send({ t: 'host.tv', on: false });
+    await until(() => last.closed !== null);
+    expect(last.closed).toBe(CLOSE.TV_OFF);
+    expect((await Client.open('ZZZZZZ', null)).closed).toBe(CLOSE.ROOM_GONE);
   });
 
   it('turns away bad tokens and unknown rooms with a readable reason', async () => {

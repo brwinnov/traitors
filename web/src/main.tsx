@@ -10,6 +10,7 @@ import { HostPage } from './views/host';
 import { JoinPage } from './views/join';
 import { Landing } from './views/landing';
 import { StatsPage } from './views/stats';
+import { TvEntry, TvPage } from './views/tv';
 
 export function go(path: string) {
   history.pushState(null, '', withAs(path));
@@ -27,10 +28,12 @@ function App() {
     return () => removeEventListener('popstate', update);
   }, []);
 
-  const match = /^\/(j|h)\/([A-Za-z0-9]{6})\/?$/.exec(path);
+  const match = /^\/(j|h|tv)\/([A-Za-z0-9]{6})\/?$/.exec(path);
   if (path === '/stats') return <StatsPage />;
+  if (/^\/tv\/?$/.test(path)) return <TvEntry />;
   if (!match) return <Landing />;
   const code = match[2]!.toUpperCase();
+  if (match[1] === 'tv') return <TvPage key={code} code={code} />;
   if (match[1] === 'j') return <JoinPage key={code} code={code} />;
 
   // A host link carries the token after #, which browsers never send to a server.

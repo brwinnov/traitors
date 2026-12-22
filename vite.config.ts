@@ -64,5 +64,5 @@ export default defineConfig({
     // Public by design. Without it the pages show no human check.
     __TURNSTILE_KEY__: JSON.stringify(process.env.TURNSTILE_SITE_KEY ?? null),
   },
-  build: { outDir: '../dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
+  build: { outDir: '../dist', emptyOutDir: true, target: ['chrome84', 'safari14', 'firefox90'] /* smart TVs run old browsers */, assetsInlineLimit: 0 },
 });

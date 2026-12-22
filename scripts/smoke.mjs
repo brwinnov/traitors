@@ -60,7 +60,7 @@ async function post(path, body) {
 }
 
 function connect(code, token) {
-  const ws = new WebSocket(`${site.replace(/^http/, 'ws')}/api/rooms/${code}/ws?token=${token}`);
+  const ws = new WebSocket(`${site.replace(/^http/, 'ws')}/api/rooms/${code}/ws?${token ? `token=${token}` : 'tv=1'}`);
   const client = { state: null, act: (intent) => ws.send(JSON.stringify({ id: 1, intent })), close: () => { client.closing = true; ws.close(); } };
   ws.onclose = (e) => client.closing || console.log(`     a connection closed early: ${e.code} ${e.reason}`);
   ws.onmessage = (e) => {
@@ -84,11 +84,18 @@ for (const name of ['Smoke One', 'Smoke Two', 'Smoke Three', 'Smoke Four']) {
 }
 check('four players connect live', await until(() => host.state?.players.filter((p) => p.connected).length === 4));
 
+host.act({ t: 'host.tv', on: true });
+await until(() => host.state.tv);
+const tv = connect(code, null);
+check('a TV can watch', await until(() => tv.state?.tv && host.state.host.tvs === 1));
+
 host.act({ t: 'host.start', allowSmall: true });
 check('the game starts for everyone', await until(() => players.every((p) => p.state?.phase === 'ROLE_REVEAL')));
 check('everyone has a role', players.every((p) => p.state.you.role));
 check('nobody sees anyone else\'s role', players.every((p) => p.state.players.filter((x) => x.role).length === 1));
 
+check('the TV sees no roles', await until(() => tv.state.phase === 'ROLE_REVEAL') && !JSON.stringify(tv.state).includes('"role":"'));
+
 host.act({ t: 'host.forceEnd' });
 check('the game ends', await until(() => players.every((p) => p.state.phase === 'GAME_OVER')));
-for (const c of [host, ...players]) c.close();
+for (const c of [host, tv, ...players]) c.close();

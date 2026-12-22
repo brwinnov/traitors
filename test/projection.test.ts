@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { ClientState } from '../shared/protocol';
 import type { GameState } from '../worker/engine';
 import { project } from '../worker/projection';
-import { Game, HOST, as } from './helpers';
+import { Game, HOST, TV, as, code } from './helpers';
 
-const nobody = { players: new Set<string>(), host: false };
-const view = (g: Game, who: string | 'host'): ClientState =>
-  project(g.s, who === 'host' ? HOST : as(who), nobody, g.now);
+const nobody = { players: new Set<string>(), host: false, tvs: 0 };
+const actor = (who: string) => (who === 'host' ? HOST : who === 'tv' ? TV : as(who));
+const view = (g: Game, who: string): ClientState =>
+  project(g.s, actor(who), nobody, g.now);
 const rolesSeen = (v: ClientState) =>
   Object.fromEntries(v.players.filter((p) => p.role).map((p) => [p.id, p.role]));
 
@@ -15,7 +16,7 @@ const rolesSeen = (v: ClientState) =>
  * demand the exact same bytes. Anything that differs is a leak, wherever it hides.
  */
 const bytes = (s: GameState, who: string) =>
-  JSON.stringify(project(s, who === 'host' ? HOST : as(who), nobody, 5));
+  JSON.stringify(project(s, actor(who), nobody, 5));
 
 describe('who sees which roles', () => {
   it('shows a Faithful only their own', () => {
@@ -88,7 +89,7 @@ describe('votes', () => {
     // Who voted for whom must not matter to anyone else.
     const other = structuredClone(g.s);
     other.vote!.ballots = { p1: 'p5', p3: 'p6' };
-    for (const who of ['host', 'p2', 'p4', 'p5']) expect(bytes(other, who)).toBe(bytes(g.s, who));
+    for (const who of ['host', 'tv', 'p2', 'p4', 'p5']) expect(bytes(other, who)).toBe(bytes(g.s, who));
   });
   it('show who voted for whom afterwards only if public', () => {
     for (const publicVotes of [true, false]) {
@@ -105,7 +106,7 @@ describe('votes', () => {
 
 describe('a night leaks nothing', () => {
   const settings = { revealRoles: false } as const;
-  const outsiders = ['p3', 'p4', 'p5', 'p6', 'p7'];
+  const outsiders = ['tv', 'p3', 'p4', 'p5', 'p6', 'p7'];
 
   it('looks identical to the Faithful whoever the Traitors are', () => {
     const a = new Game(8, settings).start(['p1', 'p2']).to('NIGHT');
@@ -121,7 +122,7 @@ describe('a night leaks nothing', () => {
     const quiet = setup();
     const offered = setup().player('p2', { t: 'recruit.offer', targetId: 'p3' });
     const refused = setup().player('p2', { t: 'recruit.offer', targetId: 'p3' }).player('p3', { t: 'recruit.answer', accept: false });
-    for (const who of ['p1', 'p4', 'p5', 'p6', 'p7', 'p8', 'host']) {
+    for (const who of ['p1', 'p4', 'p5', 'p6', 'p7', 'p8', 'host', 'tv']) {
       expect(bytes(offered.s, who), who).toBe(bytes(quiet.s, who));
       expect(bytes(refused.s, who), who).toBe(bytes(quiet.s, who));
     }
@@ -135,7 +136,7 @@ describe('a night leaks nothing', () => {
       if (offer) g.player('p2', { t: 'recruit.offer', targetId: 'p4' }).player('p4', { t: 'recruit.answer', accept: false });
       return g.player('p2', { t: 'night.choose', targetId: 'p5' }).player('p2', { t: 'night.confirm' }).host({ t: 'host.announce', text: 'Morning' });
     };
-    for (const who of ['host', 'p6', 'p4']) expect(bytes(run(true).s, who)).toBe(bytes(run(false).s, who));
+    for (const who of ['host', 'tv', 'p6', 'p4']) expect(bytes(run(true).s, who)).toBe(bytes(run(false).s, who));
   });
   it('does not tell a playing host whether a recruitment could open', () => {
     const run = (traitors: string[]) =>
@@ -145,5 +146,29 @@ describe('a night leaks nothing', () => {
     two.s.startingTraitors = 1; // public knowledge, and not what this compares
     two.s.log = one.s.log;
     expect(bytes(two.s, 'host')).toBe(bytes(one.s, 'host'));
+  });
+});
+
+describe('the TV', () => {
+  it('knows nothing that a player at the table could not say out loud', () => {
+    const g = new Game(8, { revealRoles: false }).host({ t: 'host.tv', on: true }).start(['p1', 'p2']);
+    const other = structuredClone(g.s);
+    for (const p of other.players) p.role = p.id === 'p7' || p.id === 'p8' ? 'traitor' : 'faithful';
+    other.headId = 'p7';
+    expect(bytes(other, 'tv')).toBe(bytes(g.s, 'tv'));
+    expect(view(g, 'tv')).toMatchObject({ tv: true, you: null, host: null, timeline: null });
+    g.to('VOTE').votes('p3>p1').next();
+    expect(view(g, 'tv').reveal).toEqual({ playerId: 'p1', role: null });
+    expect(rolesSeen(view(g, 'tv'))).toEqual({});
+  });
+  it('can do nothing', () => {
+    const g = new Game(8).host({ t: 'host.tv', on: true });
+    for (const intent of [{ t: 'host.start' }, { t: 'host.tv', on: false }, { t: 'player.seen' }] as const) {
+      expect(code(() => g.do(TV, intent))).toBe('not_allowed');
+    }
+  });
+  it('stays on for a rematch', () => {
+    const g = new Game(8).host({ t: 'host.tv', on: true }).start(['p1']).host({ t: 'host.forceEnd' }).host({ t: 'host.rematch' });
+    expect(view(g, 'p1').tv).toBe(true);
   });
 });

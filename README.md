@@ -60,6 +60,10 @@ You can run the game as a pure game master, who sees everything, or take a seat 
 
 If you close the tab, the game carries on by its timers. Open the site again to get your dashboard back. To move to another device, use **Copy host link**, and keep that link private.
 
+### In one room, with a TV
+
+Turn on **Show the Great Hall on a TV** in the host controls, then open `/tv` on the TV and enter the code. [How it works](HOW_TO_PLAY.md#the-great-hall-playing-in-one-room-with-a-tv).
+
 ## Rules
 
 A few players are secretly **Traitors**. Everyone else is **Faithful**.

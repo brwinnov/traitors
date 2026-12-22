@@ -2,6 +2,7 @@ import type { Intent, Phase, Role, Settings } from '../shared/protocol';
 import { addPlayer, createGame, reduce, tick, type Actor, type Ctx, type GameState } from '../worker/engine';
 
 export const HOST: Actor = { kind: 'host' };
+export const TV: Actor = { kind: 'tv' };
 export const as = (id: string): Actor => ({ kind: 'player', id });
 
 /** A small driver: a fixed clock, a scripted rng, and players named P1..Pn with ids p1..pn. */

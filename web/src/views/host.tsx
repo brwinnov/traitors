@@ -1,5 +1,4 @@
 import type { ComponentChildren } from 'preact';
-import qrcode from 'qrcode-generator';
 import { useState } from 'preact/hooks';
 import {
   MIN_PLAYERS, MIN_PLAYERS_OVERRIDE, autoTraitors,
@@ -8,7 +7,7 @@ import {
 import { go } from '../main';
 import { useRoom, type Room } from '../net';
 import { forgetSeat, seatToken } from '../storage';
-import { Button, ConfirmButton, PlayerList, PlayerPicker, VoteSummary, nameOf, plural } from '../ui';
+import { Button, ConfirmButton, PlayerList, PlayerPicker, QrCode, VoteSummary, nameOf, plural } from '../ui';
 import { Connecting, Replaced } from './join';
 import { Frame, GameOver, PlayerPhase, Reveal, phaseTitle } from './player';
 
@@ -98,6 +97,7 @@ function Lobby({ room, token }: { room: Room; token: string }) {
           ? `${s.traitorCount} Traitors is too many for ${n} players. Lower it in the settings.`
           : `${plural(s.traitorCount, 'player')} will be ${s.traitorCount === 1 ? 'a Traitor' : 'Traitors'}.`}</p>}
       </Panel>
+      <Panel title="The Great Hall"><TvSwitch room={room} /></Panel>
       <Panel title="Settings"><SettingsForm room={room} /></Panel>
       <Panel title="Your host link"><HostLink code={s.code} token={token} /></Panel>
     </main>
@@ -116,17 +116,9 @@ function CopyButton({ text, children, main }: { text: string; children: string; 
 
 function Invite({ code }: { code: string }) {
   const link = `${location.origin}/j/${code}`;
-  const qr = qrcode(0, 'M');
-  qr.addData(link);
-  qr.make();
-  const size = qr.getModuleCount();
-  let path = '';
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
   return (
     <div class="invite">
-      <svg class="qr" viewBox={`-3 -3 ${size + 6} ${size + 6}`} role="img" aria-label="QR code for the join link" shape-rendering="crispEdges">
-        <rect x="-3" y="-3" width={size + 6} height={size + 6} fill="#f0ead8" /><path d={path} fill="#0b1020" />
-      </svg>
+      <QrCode text={link} />
       <div>
         <p class="big-code">{code}</p>
         <p class="dim break">{link}</p>
@@ -138,6 +130,24 @@ function Invite({ code }: { code: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function TvSwitch({ room }: { room: Room }) {
+  const s = room.state!;
+  const tvs = s.host!.tvs;
+  return (
+    <>
+      <Check label="Show the Great Hall on a TV" hint="For playing in one room. A shared screen that is safe for everyone to see. You stay in control from here." on={s.tv}
+        onChange={(on) => room.act({ t: 'host.tv', on })} />
+      {s.tv && (tvs > 0 ? <p><span class="tag yes">Connected</span> It never shows a secret, so leave it up all game.</p> : (
+        <>
+          <p>In the TV's web browser, open <b class="break">{location.host}/tv</b> and enter <b class="code">{s.code}</b>.</p>
+          <p class="dim">Laptop plugged into the TV? Open it there, or in a new window here.</p>
+          <a class="btn" href={`/tv/${s.code}`} target="_blank" rel="noopener">Open the Great Hall here</a>
+        </>
+      ))}
+    </>
   );
 }
 
@@ -270,6 +280,7 @@ function Dashboard({ room, token }: { room: Room; token: string }) {
           {[...h.log].reverse().map((e) => <li key={e.id} class={`log-${e.kind}`}>{e.text}{e.secret && <span class="tag">Secret</span>}</li>)}
         </ul>
       </Panel>
+      <Panel title="The Great Hall"><TvSwitch room={room} /></Panel>
       <Panel title="Room">
         <HostLink code={s.code} token={token} />
         <hr />
@@ -351,7 +362,7 @@ function Challenge({ room }: { room: Room }) {
         e.preventDefault();
         if (await room.act({ t: 'host.challenge', text })) setText('');
       }}>
-        <label for="challenge">Describe a task for the call. Everyone sees it on their screen.</label>
+        <label for="challenge">Describe a task for everyone. It shows on every screen.</label>
         <textarea id="challenge" rows={3} maxLength={280} value={text} placeholder="First to name five castles in Scotland"
           onInput={(e) => setText(e.currentTarget.value)} />
         <Button submit disabled={!text.trim()}>Start the challenge</Button>

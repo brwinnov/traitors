@@ -14,6 +14,7 @@ const MAX_MESSAGE_CHARS = 4096;
 const MAX_MESSAGES_PER_10S = 60;
 /** Past this, a connection is not a hasty player but a script. */
 const FLOOD_PER_10S = 200;
+const MAX_TVS = 3;
 
 /** Kept apart from GameState so that no projection bug can ever reach a token. */
 interface Auth {
@@ -41,7 +42,7 @@ function context(): Ctx {
   };
 }
 
-const tagOf = (actor: Actor) => (actor.kind === 'host' ? 'host' : `player:${actor.id}`);
+const tagOf = (actor: Actor) => (actor.kind === 'player' ? `player:${actor.id}` : actor.kind);
 const isOpen = (ws: WebSocket) => ws.readyState === WebSocket.OPEN;
 
 /**
@@ -94,18 +95,22 @@ export class Room extends DurableObject<Env> {
   /** WebSocket upgrades only. */
   override async fetch(request: Request): Promise<Response> {
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-    const actor = this.authenticate(new URL(request.url).searchParams.get('token'));
+    const params = new URL(request.url).searchParams;
+    const wantsTv = params.has('tv');
+    const actor: Actor | null = wantsTv ? (this.game?.tv ? { kind: 'tv' } : null) : this.authenticate(params.get('token'));
 
     // Browsers cannot read the status of a refused upgrade, so accept and close with a reason instead.
     if (!actor) {
       server.accept();
-      if (this.game) server.close(CLOSE.BAD_TOKEN, 'bad token');
+      if (this.game && wantsTv) server.close(CLOSE.TV_OFF, 'the TV screen is off');
+      else if (this.game) server.close(CLOSE.BAD_TOKEN, 'bad token');
       else server.close(CLOSE.ROOM_GONE, 'room not found');
       return new Response(null, { status: 101, webSocket: client });
     }
 
     const tag = tagOf(actor);
-    for (const old of this.ctx.getWebSockets(tag)) old.close(CLOSE.REPLACED, 'opened elsewhere');
+    const others = this.ctx.getWebSockets(tag);
+    for (const old of actor.kind === 'tv' ? others.slice(MAX_TVS - 1) : others) old.close(CLOSE.REPLACED, 'opened elsewhere');
     this.ctx.acceptWebSocket(server, [tag]);
     server.serializeAttachment({ actor } satisfies Attachment);
 
@@ -136,6 +141,7 @@ export class Room extends DurableObject<Env> {
         throw e;
       }
       this.dropRemovedPlayers(next);
+      if (!next.tv) for (const tv of this.ctx.getWebSockets('tv')) tv.close(CLOSE.TV_OFF, 'the TV screen is off');
       await this.commit(next);
       this.send(ws, { t: 'ack', id });
       if (message.intent.t === 'host.start' && this.ctx.storage.kv.get('counted')) {
@@ -248,9 +254,10 @@ export class Room extends DurableObject<Env> {
     if (!this.game) return;
     const sockets = this.ctx.getWebSockets().filter((ws) => ws !== leaving && isOpen(ws));
     const actors = new Map(sockets.map((ws) => [ws, (ws.deserializeAttachment() as Attachment).actor]));
-    const presence: Presence = { players: new Set(), host: false };
+    const presence: Presence = { players: new Set(), host: false, tvs: 0 };
     for (const actor of actors.values()) {
       if (actor.kind === 'host') presence.host = true;
+      else if (actor.kind === 'tv') presence.tvs++;
       else presence.players.add(actor.id);
     }
     const now = Date.now();

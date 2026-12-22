@@ -47,6 +47,8 @@ Every running phase has a deadline, including the ones that wait for the host. I
 - A view is only sent when it changed, so Faithful clients see no traffic when a Traitor acts.
 - The host token travels in the URL fragment of the host link, which browsers never send to a server. Request logging is off, because the WebSocket URL contains a token.
 
+A TV (`/tv/CODE`) connects without a token, and only while the host allows it. It is its own kind of viewer: `project()` gives it no seat and no host view, and `reduce()` refuses anything it sends. Anyone with the room code can open one, which is fine because it only shows what every player already sees. At most three can be connected.
+
 ## Time and durability
 
 - One alarm per room serves both the phase timer and the 24-hour expiry.

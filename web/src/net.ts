@@ -25,12 +25,13 @@ export const createRoom = (human?: string) => post<CreateRoomResponse>('/api/roo
 export const joinRoom = (code: string, name: string, human?: string) => post<JoinResponse>(`/api/rooms/${code}/join`, { name, human });
 
 /** Why a connection ended for good. */
-export type Ending = 'replaced' | 'kicked' | 'bad_token' | 'gone';
+export type Ending = 'replaced' | 'kicked' | 'bad_token' | 'tv_off' | 'gone';
 
 const ENDINGS: Record<number, Ending> = {
   [CLOSE.REPLACED]: 'replaced',
   [CLOSE.KICKED]: 'kicked',
   [CLOSE.BAD_TOKEN]: 'bad_token',
+  [CLOSE.TV_OFF]: 'tv_off',
   [CLOSE.ROOM_GONE]: 'gone',
 };
 
@@ -157,7 +158,8 @@ export interface Room {
   act(intent: Intent): Promise<boolean>;
 }
 
-export function useRoom(code: string, token: string): Room {
+/** With no token, this is a shared screen that only watches. */
+export function useRoom(code: string, token: string | null): Room {
   const [state, setState] = useState<ClientState | null>(null);
   const [online, setOnline] = useState(true);
   const [ended, setEnded] = useState<Ending | null>(null);
@@ -168,7 +170,7 @@ export function useRoom(code: string, token: string): Room {
   useEffect(() => {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     let freshest = -Infinity;
-    const c = new Connection(`${scheme}://${location.host}/api/rooms/${code}/ws?token=${token}`, {
+    const c = new Connection(`${scheme}://${location.host}/api/rooms/${code}/ws?${token === null ? 'tv=1' : `token=${token}`}`, {
       state(s) {
         // Network delay only ever makes this too small, so the largest value seen is the best one.
         freshest = Math.max(freshest, s.serverNow - Date.now());

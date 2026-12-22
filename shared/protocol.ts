@@ -121,6 +121,8 @@ export type HostIntent =
   | { t: 'host.challenge'; text: string }
   | { t: 'host.challengeEnd'; winnerIds: string[] }
   | { t: 'host.announce'; text: string }
+  /** Lets a shared screen in the room show the public side of the game. */
+  | { t: 'host.tv'; on: boolean }
   | { t: 'host.forceEnd' }
   | { t: 'host.rematch' };
 
@@ -160,6 +162,7 @@ export const CLOSE = {
   REPLACED: 4001,
   KICKED: 4002,
   BAD_TOKEN: 4401,
+  TV_OFF: 4403,
   ROOM_GONE: 4404,
 } as const;
 
@@ -260,6 +263,8 @@ export interface HostView {
     | null;
   night: { choices: Record<string, string>; confirmed: string[] } | null;
   headId: string | null;
+  /** How many shared screens are connected. */
+  tvs: number;
   log: TimelineEntry[];
 }
 
@@ -276,6 +281,8 @@ export interface ClientState {
   timer: TimerView | null;
   players: PlayerView[];
   hostConnected: boolean;
+  /** Everyone is in one room, around a shared screen. */
+  tv: boolean;
   you: {
     id: string;
     alive: boolean;

@@ -25,6 +25,7 @@ function write(key: string, value: string | null) {
 }
 
 export type SeatKind = 'host' | 'player';
+export type ScreenKind = SeatKind | 'tv';
 
 export const seatToken = (code: string, kind: SeatKind) => read(`${kind}:${code}`);
 
@@ -46,6 +47,6 @@ export function lastSeat(): { code: string; kind: SeatKind } | null {
 }
 
 export const soundPref = {
-  get: (kind: SeatKind) => (read(`sound:${kind}`) ?? (kind === 'host' ? 'on' : 'off')) === 'on',
-  set: (kind: SeatKind, on: boolean) => write(`sound:${kind}`, on ? 'on' : 'off'),
+  get: (kind: ScreenKind) => (read(`sound:${kind}`) ?? (kind === 'player' ? 'off' : 'on')) === 'on',
+  set: (kind: ScreenKind, on: boolean) => write(`sound:${kind}`, on ? 'on' : 'off'),
 };

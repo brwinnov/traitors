@@ -35,6 +35,8 @@ export interface GameState {
   players: Player[];
   hostPlayerId: string | null;
   hostShowRoles: boolean;
+  /** Absent in games saved before this existed. */
+  tv?: boolean;
   startingTraitors: number;
   headId: string | null;
   timer: Timer | null;
@@ -68,7 +70,8 @@ export interface Ctx {
   newId: () => string;
 }
 
-export type Actor = { kind: 'host' } | { kind: 'player'; id: string };
+/** A `tv` is a shared screen. It has no token, sees only what everyone may see, and can do nothing. */
+export type Actor = { kind: 'host' } | { kind: 'tv' } | { kind: 'player'; id: string };
 
 export class GameError extends Error {
   constructor(readonly code: ErrorCode, message: string) {
@@ -255,6 +258,7 @@ function rematch(s: GameState): GameState {
   const fresh = createGame(s.code);
   fresh.settings = s.settings;
   fresh.hostPlayerId = s.hostPlayerId;
+  fresh.tv = s.tv;
   fresh.banner = s.banner; // its id keeps growing, so clients notice the next one
   fresh.players = s.players.map((p) => ({
     id: p.id, name: p.name, alive: true, role: null, seen: false, shield: false, out: null,
@@ -485,6 +489,7 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 
 /** Validates and applies one intent. Throws GameError and leaves `state` untouched if it is illegal. */
 export function reduce(state: GameState, actor: Actor, intent: Intent, ctx: Ctx): GameState {
+  if (actor.kind === 'tv') return fail('not_allowed', 'This screen only shows the game.');
   const s = structuredClone(state);
   if (intent.t.startsWith('host.')) {
     if (actor.kind !== 'host') fail('not_allowed', 'Only the host can do that.');
@@ -722,6 +727,9 @@ function hostIntent(s: GameState, intent: Intent, ctx: Ctx): GameState | void {
       setBanner(s, ctx, 'announce', text);
       return log(s, ctx, 'announce', `Host: ${text}`);
     }
+    case 'host.tv':
+      s.tv = intent.on === true;
+      return;
     case 'host.forceEnd':
       requireRunning(s);
       return endGame(s, 'stopped', ctx);

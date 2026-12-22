@@ -67,6 +67,18 @@ The site picks them at random when the host presses Start. About a quarter of th
 | 14 to 17 | 4 |
 | 18 to 20 | 5 |
 
+## The Great Hall: playing in one room, with a TV
+
+For a living room or a corner of a pub. A TV or projector becomes the Great Hall, a shared screen that is safe for all to see, and everyone plays on their own phone.
+
+1. Host a game on your phone and turn on **Show the Great Hall on a TV** in your host controls. You can turn it on or off at any time.
+2. In the TV's web browser, open **traitors.brwinnov.app/tv** and type the six-character code. A laptop plugged into the TV works too.
+3. The TV shows a QR code. Everyone scans it, or types the code on their phone.
+
+From then on the TV shows the day, the clock, the vote count, who was banished or murdered, and who won. It never shows a role that is still secret, a vote that is still open, or what the Traitors are doing. The host runs the game from their phone.
+
+**Nights work differently.** With nobody hidden behind a camera, the only people tapping would be the Traitors. So everyone gets a list to tap at night. The Traitors choose a victim, and everyone else picks who they suspect, which is not sent anywhere. Look only at your own phone and keep tapping until morning.
+
 ## If the host plays too
 
 The host can take a seat in the lobby. They are then in the draw like everyone else and can be a Traitor.
