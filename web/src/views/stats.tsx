@@ -49,7 +49,7 @@ function About() {
         <dt>Updated</dt>
         <dd>{new Date(builtAt).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}</dd>
         <dt>Developer</dt>
-        <dd><a href="https://github.com/brwinnov" rel="noreferrer">Ackros</a></dd>
+        <dd><a href="https://github.com/brwinnov" rel="noreferrer">brwinnov</a></dd>
         <dt>Source code</dt>
         <dd><a href="https://github.com/brwinnov/traitors" rel="noreferrer">GitHub</a>, AGPL-3.0</dd>
         <dt>How to play</dt>
