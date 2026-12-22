@@ -38,7 +38,10 @@ This deploys to **https://traitors.brwinnov.app**, set under `routes` in `wrangl
 
 To use another address, change `routes` in `wrangler.jsonc`, and the `og:image` link in `web/index.html`.
 
-**Deploy from GitHub instead:** in the Cloudflare dashboard, open Workers & Pages, choose Create application, then GitHub, and pick this repository. Name the Worker `traitors-night`, exactly as in `wrangler.jsonc`, or the build fails. Every push to the production branch then deploys.
+**From GitHub:** every push to `main` runs the tests and deploys, through `.github/workflows/deploy.yml`. It needs two repository secrets, under Settings, Secrets and variables, Actions:
+
+- `CLOUDFLARE_API_TOKEN`: a token made from the **Edit Cloudflare Workers** template, limited to your account and the `brwinnov.app` zone
+- `CLOUDFLARE_ACCOUNT_ID`
 
 The Workers Free plan is enough for ordinary use.
 
