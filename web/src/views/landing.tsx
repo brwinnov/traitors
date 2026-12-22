@@ -61,7 +61,7 @@ export function Landing() {
           setError((e as Error).message);
           human.renew();
         }
-      }}>{human.ready ? 'Host a game' : 'Checking that you are human…'}</Button>
+      }}>{human.ready ? 'Host a game' : human.waiting}</Button>
 
       <details class="how">
         <summary>How it works</summary>

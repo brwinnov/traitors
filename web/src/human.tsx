@@ -37,6 +37,7 @@ export function useHumanCheck(action: 'host' | 'join') {
   const widget = useRef<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false);
 
   useEffect(() => {
     if (!__TURNSTILE_KEY__) return;
@@ -52,6 +53,8 @@ export function useHumanCheck(action: 'host' | 'join') {
           setToken(t);
           setFailed(false);
         },
+        'before-interactive-callback': () => setNeedsTap(true),
+        'after-interactive-callback': () => setNeedsTap(false),
         'expired-callback': () => setToken(null),
         'error-callback': () => {
           setToken(null);
@@ -69,6 +72,8 @@ export function useHumanCheck(action: 'host' | 'join') {
   return {
     ready: !__TURNSTILE_KEY__ || token !== null,
     token: token ?? undefined,
+    /** What the button says until `ready`. */
+    waiting: needsTap ? 'Tick the box above first' : 'Checking that you are human…',
     renew() {
       if (!widget.current) return;
       setToken(null);

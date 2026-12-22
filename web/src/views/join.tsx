@@ -59,7 +59,7 @@ function JoinForm({ code, notice, onJoined }: { code: string; notice: string | n
         <input id="name" value={name} maxLength={20} autocomplete="nickname" autofocus enterkeyhint="go"
           onInput={(e) => setName(e.currentTarget.value)} />
         {human.element}
-        <Button submit kind="main" disabled={busy || !human.ready || name.trim().length < 2}>{human.ready ? 'Enter the castle' : 'Checking that you are human…'}</Button>
+        <Button submit kind="main" disabled={busy || !human.ready || name.trim().length < 2}>{human.ready ? 'Enter the castle' : human.waiting}</Button>
       </form>
       {seatToken(code, 'host') && (
         <p class="dim">You are hosting this game. <a href={`/h/${code}`} onClick={(e) => { e.preventDefault(); go(`/h/${code}`); }}>Open the host dashboard</a></p>
