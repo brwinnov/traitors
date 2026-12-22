@@ -1,0 +1,75 @@
+import { useState } from 'preact/hooks';
+import { CODE_LENGTH } from '../../../shared/protocol';
+import { go } from '../main';
+import { createRoom } from '../net';
+import { unlockSound } from '../sound';
+import { lastSeat, saveSeat } from '../storage';
+import { Button, Castle } from '../ui';
+
+const GUESTS = Array.from({ length: 11 }, (_, i) => ({
+  id: String(i), name: '', alive: i !== 6 && i !== 9, connected: true, isHost: false, shield: false, out: null,
+}));
+
+export function Landing() {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const last = lastSeat();
+  const ready = code.length === CODE_LENGTH;
+
+  return (
+    <main class="page landing" data-sky="night">
+      <div class="sky" aria-hidden="true"><i class="moon" /></div>
+      <Castle players={GUESTS} />
+      <h1>Traitors Night</h1>
+      <p class="lead">Get your friends on a call. Some of them are lying to you.</p>
+
+      {error && <p class="alert" role="alert">{error}</p>}
+      {last && (
+        <Button kind="main" onClick={() => go(`/${last.kind === 'host' ? 'h' : 'j'}/${last.code}`)}>
+          Return to game {last.code}
+        </Button>
+      )}
+
+      <form class="join" onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) go(`/j/${code}`);
+      }}>
+        <label for="code">Join with a code</label>
+        <div class="row">
+          <input id="code" class="code-input" value={code} placeholder="ABC234" autocomplete="off" autocapitalize="characters"
+            spellcheck={false} enterkeyhint="go"
+            onInput={(e) => {
+              const clean = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
+              e.currentTarget.value = clean;
+              setCode(clean);
+            }} />
+          <Button submit kind={last ? undefined : 'main'} disabled={!ready}>Join</Button>
+        </div>
+      </form>
+
+      <div class="or"><span>or</span></div>
+      <Button onClick={async () => {
+        unlockSound();
+        try {
+          const { code, hostToken } = await createRoom();
+          saveSeat(code, 'host', hostToken);
+          go(`/h/${code}`);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      }}>Host a game</Button>
+
+      <details class="how">
+        <summary>How it works</summary>
+        <ol>
+          <li>The host opens a room and shares the link in your Discord or WhatsApp group.</li>
+          <li>Everyone stays on the voice call and keeps this page open on their own phone or computer.</li>
+          <li>A few players are secretly Traitors. By day, everyone argues and votes someone out. By night, the Traitors murder.</li>
+          <li>The Faithful win by banishing every Traitor. The Traitors win once they are half of those left.</li>
+        </ol>
+      </details>
+      {/* The AGPL asks that everyone who plays over the network can get the source. */}
+      <p class="dim"><a href="https://github.com/brwinnov/traitors" rel="noreferrer">Source code</a>, free under the AGPL-3.0</p>
+    </main>
+  );
+}

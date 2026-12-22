@@ -1,0 +1,269 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  CLOSE, PING, PONG,
+  type ClientMessage, type ClientState, type ErrorCode, type JoinResponse, type ServerEvent,
+} from '../shared/protocol';
+import {
+  GameError, addPlayer, createGame, reduce, tick, timerDue, type Actor, type Ctx, type GameState,
+} from './engine';
+import { project, type Presence } from './projection';
+
+const ROOM_TTL_MS = 24 * 60 * 60_000;
+const MAX_MESSAGE_CHARS = 4096;
+const MAX_MESSAGES_PER_10S = 60;
+
+/** Kept apart from GameState so that no projection bug can ever reach a token. */
+interface Auth {
+  hostToken: string;
+  /** token -> player id */
+  players: Record<string, string>;
+}
+
+interface Attachment {
+  actor: Actor;
+}
+
+export type JoinResult = { ok: true; value: JoinResponse } | { ok: false; code: ErrorCode; message: string };
+
+export function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function context(): Ctx {
+  return {
+    now: Date.now(),
+    rng: () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32,
+    newId: () => randomToken().slice(0, 12),
+  };
+}
+
+const tagOf = (actor: Actor) => (actor.kind === 'host' ? 'host' : `player:${actor.id}`);
+const isOpen = (ws: WebSocket) => ws.readyState === WebSocket.OPEN;
+
+/**
+ * One room, one Durable Object. Memory is only a cache: after hibernation the
+ * constructor reloads the game, and sockets carry their identity as an attachment.
+ */
+export class Room extends DurableObject<Env> {
+  private game: GameState | null;
+  private auth: Auth | null;
+  /** Last payload per socket, so unchanged views are not resent (traffic at night would hint at Traitor activity). */
+  private lastSent = new WeakMap<WebSocket, string>();
+  private traffic = new WeakMap<WebSocket, { since: number; count: number }>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.game = ctx.storage.kv.get<GameState>('game') ?? null;
+    this.auth = ctx.storage.kv.get<Auth>('auth') ?? null;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+  }
+
+  /* ------------------------------------------------- called by the Worker */
+
+  /** Returns the host token, or null if this code is already in use. */
+  async create(code: string): Promise<string | null> {
+    if (this.game) return null;
+    this.auth = { hostToken: randomToken(), players: {} };
+    this.ctx.storage.kv.put('auth', this.auth);
+    await this.commit(createGame(code));
+    return this.auth.hostToken;
+  }
+
+  async join(name: unknown): Promise<JoinResult> {
+    if (!this.game || !this.auth) {
+      return { ok: false, code: 'room_not_found', message: 'No game has that code. Check it with your host.' };
+    }
+    try {
+      const { state, playerId } = addPlayer(this.game, name, context());
+      const playerToken = randomToken();
+      this.auth.players[playerToken] = playerId;
+      this.ctx.storage.kv.put('auth', this.auth);
+      await this.commit(state);
+      return { ok: true, value: { playerId, playerToken } };
+    } catch (e) {
+      if (e instanceof GameError) return { ok: false, code: e.code, message: e.message };
+      throw e;
+    }
+  }
+
+  /** WebSocket upgrades only. */
+  override async fetch(request: Request): Promise<Response> {
+    const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+    const actor = this.authenticate(new URL(request.url).searchParams.get('token'));
+
+    // Browsers cannot read the status of a refused upgrade, so accept and close with a reason instead.
+    if (!actor) {
+      server.accept();
+      if (this.game) server.close(CLOSE.BAD_TOKEN, 'bad token');
+      else server.close(CLOSE.ROOM_GONE, 'room not found');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    const tag = tagOf(actor);
+    for (const old of this.ctx.getWebSockets(tag)) old.close(CLOSE.REPLACED, 'opened elsewhere');
+    this.ctx.acceptWebSocket(server, [tag]);
+    server.serializeAttachment({ actor } satisfies Attachment);
+
+    this.catchUp();
+    await this.commit(this.game!);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /* ------------------------------------------------------ socket handlers */
+
+  override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    if (!isOpen(ws) || !this.game) return;
+    let id: number | null = null;
+    try {
+      if (!this.allowMessage(ws)) throw new GameError('rate_limited', 'Slow down a little.');
+      const message = parseMessage(data);
+      id = message.id;
+      const { actor } = ws.deserializeAttachment() as Attachment;
+      // The clock goes first: a vote that arrives after the deadline is too late, even if the alarm is not in yet.
+      const advanced = this.catchUp();
+      let next: GameState;
+      try {
+        next = reduce(this.game, actor, message.intent, context());
+      } catch (e) {
+        if (advanced) await this.commit(this.game);
+        throw e;
+      }
+      this.dropRemovedPlayers(next);
+      await this.commit(next);
+      this.send(ws, { t: 'ack', id });
+    } catch (e) {
+      if (!(e instanceof GameError)) console.error('intent failed', e);
+      const known = e instanceof GameError ? e : new GameError('server_error', 'Something went wrong. Try again.');
+      this.send(ws, { t: 'error', id, code: known.code, message: known.message });
+    }
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // 1005 and 1006 only describe a close; they cannot be sent back.
+    if (ws.readyState !== WebSocket.CLOSED) ws.close(code === 1005 || code === 1006 ? 1000 : code);
+    this.broadcast(ws);
+  }
+
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    this.broadcast(ws);
+  }
+
+  /* -------------------------------------------------------------- alarms */
+
+  /** One alarm serves two purposes: the phase timer, and clearing out abandoned rooms. */
+  override async alarm(): Promise<void> {
+    if (!this.game) return;
+    if (this.catchUp()) return this.commit(this.game, false);
+    if (Date.now() >= this.lastActive() + ROOM_TTL_MS) return this.expire();
+    await this.schedule();
+  }
+
+  private async expire(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) ws.close(CLOSE.ROOM_GONE, 'room expired');
+    this.game = null;
+    this.auth = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  private lastActive(): number {
+    return this.ctx.storage.kv.get<number>('active') ?? 0;
+  }
+
+  private async schedule(): Promise<void> {
+    const timer = this.game?.timer;
+    const expiry = this.lastActive() + ROOM_TTL_MS;
+    const next = timer && timer.pausedMs === null ? Math.min(timer.endsAt, expiry) : expiry;
+    await this.ctx.storage.setAlarm(next);
+  }
+
+  /* ------------------------------------------------------------ internals */
+
+  /** Applies any phase change the clock already owes us. */
+  private catchUp(): boolean {
+    let changed = false;
+    while (this.game && timerDue(this.game, Date.now())) {
+      this.game = tick(this.game, context());
+      changed = true;
+    }
+    return changed;
+  }
+
+  private async commit(next: GameState, activity = true): Promise<void> {
+    this.game = next;
+    this.ctx.storage.kv.put('game', next);
+    if (activity) this.ctx.storage.kv.put('active', Date.now());
+    await this.schedule();
+    this.broadcast();
+  }
+
+  private authenticate(token: string | null): Actor | null {
+    if (!this.auth || !token) return null;
+    if (token === this.auth.hostToken) return { kind: 'host' };
+    const id = Object.hasOwn(this.auth.players, token) ? this.auth.players[token] : undefined;
+    return id ? { kind: 'player', id } : null;
+  }
+
+  private dropRemovedPlayers(next: GameState) {
+    const auth = this.auth!;
+    for (const [token, id] of Object.entries(auth.players)) {
+      if (next.players.some((p) => p.id === id)) continue;
+      delete auth.players[token];
+      this.ctx.storage.kv.put('auth', auth);
+      for (const ws of this.ctx.getWebSockets(`player:${id}`)) ws.close(CLOSE.KICKED, 'removed from the room');
+    }
+  }
+
+  private allowMessage(ws: WebSocket): boolean {
+    const now = Date.now();
+    const t = this.traffic.get(ws);
+    if (!t || now - t.since > 10_000) {
+      this.traffic.set(ws, { since: now, count: 1 });
+      return true;
+    }
+    return ++t.count <= MAX_MESSAGES_PER_10S;
+  }
+
+  private send(ws: WebSocket, event: ServerEvent) {
+    if (!isOpen(ws)) return;
+    try {
+      ws.send(JSON.stringify(event));
+    } catch {
+      // The socket died between the check and the send. Its close event will follow.
+    }
+  }
+
+  private broadcast(leaving?: WebSocket) {
+    if (!this.game) return;
+    const sockets = this.ctx.getWebSockets().filter((ws) => ws !== leaving && isOpen(ws));
+    const actors = new Map(sockets.map((ws) => [ws, (ws.deserializeAttachment() as Attachment).actor]));
+    const presence: Presence = { players: new Set(), host: false };
+    for (const actor of actors.values()) {
+      if (actor.kind === 'host') presence.host = true;
+      else presence.players.add(actor.id);
+    }
+    const now = Date.now();
+    for (const [ws, actor] of actors) {
+      const state: ClientState = project(this.game, actor, presence, now);
+      const fingerprint = JSON.stringify({ ...state, serverNow: 0 });
+      if (this.lastSent.get(ws) === fingerprint) continue;
+      this.lastSent.set(ws, fingerprint);
+      this.send(ws, { t: 'state', state });
+    }
+  }
+}
+
+function parseMessage(data: string | ArrayBuffer): ClientMessage {
+  const bad = () => new GameError('bad_request', 'That message could not be read.');
+  if (typeof data !== 'string' || data.length > MAX_MESSAGE_CHARS) throw bad();
+  let m: unknown;
+  try {
+    m = JSON.parse(data);
+  } catch {
+    throw bad();
+  }
+  const { id, intent } = (m ?? {}) as Partial<ClientMessage>;
+  if (typeof id !== 'number' || typeof intent !== 'object' || intent === null || typeof intent.t !== 'string') throw bad();
+  return { id, intent };
+}

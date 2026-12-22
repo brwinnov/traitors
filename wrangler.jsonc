@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "traitors-night",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // Creates the DNS record and certificate on first deploy. The brwinnov.app zone must be
+  // in the same Cloudflare account, with no existing DNS record on this hostname.
+  "routes": [{ "pattern": "traitors.brwinnov.app", "custom_domain": true }],
+  "workers_dev": false,
+
+  // Runs before both `wrangler dev` (and again on every change) and `wrangler deploy`.
+  "build": {
+    "command": "npm run build",
+    "watch_dir": ["web", "shared"]
+  },
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+
+  // Per IP address (per /64 for IPv6).
+  "ratelimits": [
+    { "name": "CREATE_LIMITER", "namespace_id": "7101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "JOIN_LIMITER", "namespace_id": "7102", "simple": { "limit": 30, "period": 60 } },
+    { "name": "CONNECT_LIMITER", "namespace_id": "7103", "simple": { "limit": 120, "period": 60 } }
+  ],
+
+  // Request URLs carry the seat token on /ws, so keep them out of the logs.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

@@ -1,0 +1,79 @@
+import {
+  CODE_ALPHABET, CODE_LENGTH,
+  type ApiError, type CreateRoomResponse, type ErrorCode, type JoinRequest,
+} from '../shared/protocol';
+
+export { Room } from './room';
+
+const STATUS: Partial<Record<ErrorCode, number>> = {
+  bad_name: 400, bad_request: 400, rate_limited: 429, room_not_found: 404,
+  name_taken: 409, room_full: 409, game_started: 409,
+};
+
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+const error = (code: ErrorCode, message: string, status = STATUS[code] ?? 500) =>
+  json({ error: code, message } satisfies ApiError, status);
+
+function newCode(): string {
+  // The alphabet has exactly 32 characters, so masking 5 bits is unbiased.
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  return [...bytes].map((b) => CODE_ALPHABET[b & 31]).join('');
+}
+
+/** One IPv6 household usually owns a whole /64, so limit by that prefix. */
+export function clientKey(request: Request): string {
+  const ip = request.headers.get('cf-connecting-ip') ?? 'local';
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail] = ip.split('::');
+  const left = head.split(':').filter(Boolean);
+  const right = tail === undefined ? [] : tail.split(':').filter(Boolean);
+  const full = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, '')).join(':');
+}
+
+const tooFast = () => error('rate_limited', 'Too many attempts. Wait a minute and try again.');
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    const url = new URL(request.url);
+    const key = clientKey(request);
+
+    if (url.pathname === '/api/rooms') {
+      if (request.method !== 'POST') return error('bad_request', 'Use POST.', 405);
+      if (!(await env.CREATE_LIMITER.limit({ key })).success) return tooFast();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = newCode();
+        const hostToken = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(code);
+        if (hostToken) return json({ code, hostToken } satisfies CreateRoomResponse, 201);
+      }
+      return error('server_error', 'Could not open a room. Try again.', 503);
+    }
+
+    const match = /^\/api\/rooms\/([^/]+)\/(join|ws)$/.exec(url.pathname);
+    if (!match) return error('bad_request', 'Not found.', 404);
+    const code = match[1]!.toUpperCase();
+    const known = code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c));
+
+    if (match[2] === 'join') {
+      if (request.method !== 'POST') return error('bad_request', 'Use POST.', 405);
+      if (!(await env.JOIN_LIMITER.limit({ key })).success) return tooFast();
+      if (!known) return error('room_not_found', 'No game has that code. Check it with your host.');
+      let body: Partial<JoinRequest> | null;
+      try {
+        body = await request.json();
+      } catch {
+        return error('bad_request', 'That request could not be read.');
+      }
+      const result = await env.ROOMS.get(env.ROOMS.idFromName(code)).join(body?.name);
+      return result.ok ? json(result.value, 201) : error(result.code, result.message);
+    }
+
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+      return error('bad_request', 'Expected a WebSocket.', 426);
+    }
+    if (!(await env.CONNECT_LIMITER.limit({ key })).success) return tooFast();
+    if (!known) return error('room_not_found', 'No game has that code.');
+    return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
+  },
+} satisfies ExportedHandler<Env>;
