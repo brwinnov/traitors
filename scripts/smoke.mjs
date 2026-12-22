@@ -17,9 +17,17 @@ for (let i = 0; i < 30; i++) {
 const html = page?.ok ? await page.text() : '';
 check('the site answers', html.includes('Traitors Night'));
 
-const script = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
-const version = /\d{4}\.\d\d\.\d\d-\w+/.exec(await (await fetch(site + script)).text())?.[0];
+// The previous version can linger for a few seconds after a deploy.
 const run = process.env.GITHUB_RUN_NUMBER;
+let version;
+for (let i = 0; i < 20; i++) {
+  const fresh = await (await fetch(site, { cache: 'no-store' })).text();
+  const script = /src="(\/assets\/[^"]+\.js)"/.exec(fresh)?.[1];
+  version = script && /\d{4}\.\d\d\.\d\d-\w+/.exec(await (await fetch(site + script)).text())?.[0];
+  if (version && (!run || version.endsWith(`-${run}`))) break;
+  console.log(`     serving ${version ?? 'a build without a version'}, waiting`);
+  await sleep(3000);
+}
 check(`version ${version} is live`, version && (!run || version.endsWith(`-${run}`)));
 check('the stats answer', Number.isInteger((await (await fetch(`${site}/api/stats`)).json()).visitors));
 
