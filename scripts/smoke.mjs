@@ -16,30 +16,33 @@ for (let i = 0; i < 30; i++) {
   if (page?.ok) break;
   await sleep(10_000);
 }
-const html = page?.ok ? await page.text() : '';
-check('the site answers', html.includes('Traitors Night'));
+check('the site answers', page?.ok && (await page.text()).includes('Traitors Night'));
 
-// The previous version can linger after a deploy, and the two take turns answering for a while.
-// It also holds an older smoke key. So wait until the new one has answered several times in a row.
+// Old and new versions take turns answering for a minute or two after a deploy, and the old one
+// holds an older smoke key. So wait until the new one has answered several times in a row.
 const run = process.env.GITHUB_RUN_NUMBER;
+let live;
+let html;
 let version;
 let inARow = 0;
-for (let i = 0; i < 40 && inARow < 6; i++) {
-  const fresh = await (await fetch(site, { cache: 'no-store' })).text();
-  const script = /src="(\/assets\/[^"]+\.js)"/.exec(fresh)?.[1];
-  version = script && /\d{4}\.\d\d\.\d\d-\w+/.exec(await (await fetch(site + script)).text())?.[0];
+for (let i = 0; i < 120 && inARow < 8; i++) {
+  if (i > 0) await sleep(1500);
+  live = await fetch(site, { cache: 'no-store' });
+  html = await live.text();
+  version = /\d{4}\.\d\d\.\d\d-\w+/.exec(html)?.[0];
   if (version && (!run || version.endsWith(`-${run}`))) inARow++;
   else {
     inARow = 0;
-    console.log(`     serving ${version ?? 'a build without a version'}, waiting`);
+    console.log(`     serving ${version ?? 'a page without a version'}, waiting`);
   }
-  await sleep(1500);
 }
-check(`version ${version} is live`, inARow === 6);
-const live = await fetch(site, { cache: 'no-store' });
-const style = /<style>([\s\S]*?)<\/style>/.exec(await live.text())?.[1] ?? '';
-const styleHash = createHash('sha256').update(style).digest('base64');
-check('the design arrives with the page', style.includes('.castle') && live.headers.get('content-security-policy')?.includes(styleHash));
+check(`version ${version} is live`, inARow === 8);
+const policy = live.headers.get('content-security-policy') ?? '';
+const allowed = (tag) => {
+  const text = new RegExp(`<${tag}>([\\s\\S]*?)</${tag.split(' ')[0]}>`).exec(html)?.[1];
+  return !!text && policy.includes(createHash('sha256').update(text).digest('base64'));
+};
+check('the script and the design arrive with the page', allowed('style') && allowed('script type="module"'));
 check('a missing file is a 404', (await fetch(`${site}/assets/missing.js`)).status === 404);
 if (process.env.TURNSTILE_SITE_KEY) {
   const res = await fetch(`${site}/api/rooms`, { method: 'POST', body: '{}' });
