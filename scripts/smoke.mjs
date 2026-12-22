@@ -1,5 +1,7 @@
 // Plays the opening of a game against a running site, to prove that pages, rooms,
 // live sockets and role secrecy work there: node scripts/smoke.mjs [address]
+import { createHash } from 'node:crypto';
+
 const site = process.argv[2] ?? 'https://traitors.brwinnov.app';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (label, ok) => {
@@ -34,6 +36,10 @@ for (let i = 0; i < 40 && inARow < 6; i++) {
   await sleep(1500);
 }
 check(`version ${version} is live`, inARow === 6);
+const live = await fetch(site, { cache: 'no-store' });
+const style = /<style>([\s\S]*?)<\/style>/.exec(await live.text())?.[1] ?? '';
+const styleHash = createHash('sha256').update(style).digest('base64');
+check('the design arrives with the page', style.includes('.castle') && live.headers.get('content-security-policy')?.includes(styleHash));
 check('a missing file is a 404', (await fetch(`${site}/assets/missing.js`)).status === 404);
 if (process.env.TURNSTILE_SITE_KEY) {
   const res = await fetch(`${site}/api/rooms`, { method: 'POST', body: '{}' });
