@@ -92,6 +92,7 @@ export interface ApiError {
 
 export type PlayerIntent =
   | { t: 'player.seen' }
+  /** For good: the seat is gone, and a living player is out of the game. */
   | { t: 'player.leave' }
   /** targetId null withdraws the vote. */
   | { t: 'vote.cast'; targetId: string | null }
@@ -124,7 +125,9 @@ export type HostIntent =
   /** Lets a shared screen in the room show the public side of the game. */
   | { t: 'host.tv'; on: boolean }
   | { t: 'host.forceEnd' }
-  | { t: 'host.rematch' };
+  | { t: 'host.rematch' }
+  /** Ends everything and deletes the room. The room handles this one itself. */
+  | { t: 'host.close' };
 
 export type Intent = PlayerIntent | HostIntent;
 
@@ -161,9 +164,12 @@ export type ErrorCode =
 export const CLOSE = {
   REPLACED: 4001,
   KICKED: 4002,
+  LEFT: 4003,
   BAD_TOKEN: 4401,
   TV_OFF: 4403,
   ROOM_GONE: 4404,
+  /** The host closed the room. */
+  CLOSED: 4410,
 } as const;
 
 /** Sent to a connection that keeps flooding. The client may reconnect after this one. */
@@ -190,7 +196,9 @@ export interface PlayerView {
   connected: boolean;
   isHost: boolean;
   shield: boolean;
-  out: { how: 'banished' | 'murdered'; round: number } | null;
+  out: { how: 'banished' | 'murdered' | 'left'; round: number } | null;
+  /** Gave up their seat, before or after going out. Not dealt into a rematch. */
+  left: boolean;
   /** Present only when this viewer is allowed to know it. */
   role?: Role;
 }
@@ -213,7 +221,7 @@ export interface TimelineEntry {
   round: number;
   kind:
     | 'start' | 'vote' | 'banish' | 'murder' | 'quiet' | 'recruit' | 'shield'
-    | 'challenge' | 'announce' | 'host' | 'end';
+    | 'challenge' | 'announce' | 'host' | 'leave' | 'end';
   text: string;
   /** True for entries that were hidden from players while the game ran. */
   secret?: boolean;
@@ -223,7 +231,7 @@ export interface TimelineEntry {
 export interface Banner {
   id: number;
   at: number;
-  kind: 'announce' | 'challenge' | 'shield';
+  kind: 'announce' | 'challenge' | 'shield' | 'leave';
   text: string;
 }
 

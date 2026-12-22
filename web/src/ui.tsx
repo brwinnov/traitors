@@ -6,6 +6,7 @@ import { playTick } from './sound';
 
 export const nameOf = (s: ClientState, id: string | null) => s.players.find((p) => p.id === id)?.name ?? 'Someone';
 export const roleText = (r: Role) => (r === 'traitor' ? 'Traitor' : 'Faithful');
+export const OUT = { banished: 'Banished', murdered: 'Murdered', left: 'Left' };
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function names(list: string[]): string {
@@ -152,7 +153,9 @@ export function PlayerPicker({ state, ids, selected, onPick, note, tone, multi }
   );
 }
 
-export function PlayerList({ state, children }: { state: ClientState; children?: (p: PlayerView) => ComponentChildren }) {
+export function PlayerList({ state, discreet, children }: {
+  /** Leaves out the roles of the living, for a phone that others may glance at. */
+  discreet?: boolean; state: ClientState; children?: (p: PlayerView) => ComponentChildren }) {
   return (
     <ul class="players">
       {state.players.map((p) => (
@@ -161,8 +164,8 @@ export function PlayerList({ state, children }: { state: ClientState; children?:
           <span class="who">{p.name}{p.id === state.you?.id && <em> (you)</em>}{p.isHost && <em> host</em>}</span>
           <span class="tags">
             {p.shield && <span class="tag shield">Shield</span>}
-            {p.out && <span class="tag">{p.out.how === 'banished' ? 'Banished' : 'Murdered'}</span>}
-            {p.role && p.id !== state.you?.id && <RoleTag role={p.role} />}
+            {p.out && <span class="tag">{OUT[p.out.how]}</span>}
+            {p.role && p.id !== state.you?.id && !(discreet && p.alive) && <RoleTag role={p.role} />}
             {children?.(p)}
           </span>
         </li>
@@ -202,7 +205,7 @@ export function BannerToast({ banner, phase }: { banner: Banner | null; phase: P
   }, [banner?.id]);
   useEffect(() => () => setClosed(latest.current), [phase]);
   if (!banner || banner.id === closed) return null;
-  const title = { announce: 'From the host', challenge: 'Challenge', shield: 'Challenge result' }[banner.kind];
+  const title = { announce: 'From the host', challenge: 'Challenge', shield: 'Challenge result', leave: 'A player left' }[banner.kind];
   return (
     <div class="banner" role="status" key={banner.id}>
       <div><strong>{title}</strong><p>{banner.text}</p></div>

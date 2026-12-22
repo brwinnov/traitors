@@ -9,7 +9,7 @@ import { BannerToast, Button, Castle, Clock, QrCode, RoleTag, VoteSummary, nameO
 import { Connecting } from './join';
 import { Reveal, SKY, phaseTitle, useStage } from './player';
 
-export function TvEntry({ problem }: { problem?: string }) {
+export function TvEntry({ problem, onEnter = (code) => go(`/tv/${code}`) }: { problem?: string; onEnter?: (code: string) => void }) {
   const [code, setCode] = useState('');
   return (
     <main class="page landing" data-sky="night">
@@ -20,7 +20,7 @@ export function TvEntry({ problem }: { problem?: string }) {
       <form class="join" onSubmit={(e) => {
         e.preventDefault();
         unlockSound(); // browsers want a press before they allow sound
-        if (code.length === CODE_LENGTH) go(`/tv/${code}`);
+        if (code.length === CODE_LENGTH) onEnter(code);
       }}>
         <label for="code">Game code, from the host's phone</label>
         <div class="row">
@@ -58,8 +58,11 @@ function Tv({ code, again }: { code: string; again: () => void }) {
       </main>
     );
   }
-  if (room.ended === 'replaced') return <TvEntry problem="Other screens took over this game. Enter the code to show it here again." />;
-  if (room.ended) return <TvEntry problem={`There is no game with the code ${code}. Check it on the host's phone.`} />;
+  // The address does not change when the same code is typed again, so that needs a nudge.
+  const enter = (next: string) => (next === code ? again() : go(`/tv/${next}`));
+  if (room.ended === 'closed') return <TvEntry onEnter={enter} problem="That game is closed. For the next one, enter its code from the new host's phone." />;
+  if (room.ended === 'replaced') return <TvEntry onEnter={enter} problem="Other screens took over this game. Enter the code to show it here again." />;
+  if (room.ended) return <TvEntry onEnter={enter} problem={`There is no game with the code ${code}. Check it on the host's phone.`} />;
   if (!room.state) return <Connecting />;
   return <Board state={room.state} skew={room.skew} online={room.online} />;
 }
@@ -84,6 +87,8 @@ function Board({ state: s, skew, online }: { state: ClientState; skew: number; o
             void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
           }}>Full screen</button>
         )}
+        {/* Only takes this screen out. The game goes on, and its code brings the screen back. */}
+        <button type="button" class="icon-btn" onClick={() => go('/tv')}>Leave game</button>
       </header>
       {s.phase === 'LOBBY' ? (
         <div class="tv-side tv-join">
@@ -150,7 +155,7 @@ function BoardPhase({ state: s }: { state: ClientState }) {
       return (
         <>
           <p class="tv-lead">{{
-            faithful: 'Every Traitor was found.',
+            faithful: 'No Traitor is left in the castle.',
             traitors: 'The castle belongs to them now.',
             stopped: 'The host called it a night.',
           }[s.winner!]}</p>

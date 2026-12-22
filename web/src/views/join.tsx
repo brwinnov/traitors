@@ -10,19 +10,19 @@ import { PlayerScreen } from './player';
 export function JoinPage({ code }: { code: string }) {
   const [token, setToken] = useState(() => seatToken(code, 'player'));
   const [notice, setNotice] = useState<string | null>(null);
+  const [over, setOver] = useState<'closed' | 'gone' | null>(null);
 
+  if (over) return <RoomClosed byHost={over === 'closed'} />;
   if (token) {
     return (
       <PlayerRoom code={code} token={token} onLost={(why) => {
         forgetSeat(code, 'player');
+        if (why === 'left') return go('/');
         setToken(null);
-        setNotice({
-          kicked: 'You are no longer in this room. You can join again under a new name.',
-          bad_token: 'Your seat in this room is gone. Join again to get a new one.',
-          tv_off: '', // only a shared screen gets this
-  gone: 'That game has ended and its room is closed.',
-          replaced: '',
-        }[why]);
+        if (why === 'closed' || why === 'gone') return setOver(why);
+        setNotice(why === 'kicked'
+          ? 'You are no longer in this room. You can join again under a new name.'
+          : 'Your seat in this room is gone. Join again to get a new one.');
       }} />
     );
   }
@@ -78,6 +78,18 @@ function PlayerRoom({ code, token, onLost }: { code: string; token: string; onLo
     return null;
   }
   return <PlayerScreen room={room} />;
+}
+
+/** The end of the road for host and players alike. From the start page, anyone can host the next game. */
+export function RoomClosed({ byHost }: { byHost: boolean }) {
+  return (
+    <main class="page landing" data-sky="night">
+      <Castle players={[]} />
+      <h1>This game is closed</h1>
+      <p class="lead">{byHost ? 'Anyone can host the next one.' : 'Its room is gone. Rooms also close after 24 hours without activity.'}</p>
+      <Button kind="main" onClick={() => go('/')}>Host or join another game</Button>
+    </main>
+  );
 }
 
 export function Replaced() {

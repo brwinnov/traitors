@@ -8,7 +8,7 @@ import { go } from '../main';
 import { useRoom, type Room } from '../net';
 import { forgetSeat, seatToken } from '../storage';
 import { Button, ConfirmButton, PlayerList, PlayerPicker, QrCode, VoteSummary, nameOf, plural } from '../ui';
-import { Connecting, Replaced } from './join';
+import { Connecting, Replaced, RoomClosed } from './join';
 import { Frame, GameOver, PlayerPhase, Reveal, phaseTitle } from './player';
 
 export function HostPage({ code }: { code: string }) {
@@ -17,15 +17,13 @@ export function HostPage({ code }: { code: string }) {
   return <HostRoom code={code} token={token} />;
 }
 
-function NotHost({ code, gone }: { code: string; gone?: boolean }) {
+function NotHost({ code }: { code: string }) {
   return (
     <main class="page landing" data-sky="night">
-      <h1>{gone ? 'This room is closed' : 'You are not the host'}</h1>
-      <p class="lead">{gone
-        ? 'Rooms close after 24 hours without activity.'
-        : 'To host from this device, open the host link that you copied from the dashboard.'}</p>
-      {!gone && <Button kind="main" onClick={() => go(`/j/${code}`)}>Join as a player</Button>}
-      <Button kind={gone ? 'main' : undefined} onClick={() => go('/')}>Go to the start</Button>
+      <h1>You are not the host</h1>
+      <p class="lead">To host from this device, open the host link that you copied from the dashboard.</p>
+      <Button kind="main" onClick={() => go(`/j/${code}`)}>Join as a player</Button>
+      <Button onClick={() => go('/')}>Go to the start</Button>
     </main>
   );
 }
@@ -36,7 +34,8 @@ function HostRoom({ code, token }: { code: string; token: string }) {
   if (room.ended === 'replaced') return <Replaced />;
   if (room.ended) {
     forgetSeat(code, 'host');
-    return <NotHost code={code} gone={room.ended === 'gone'} />;
+    if (room.ended === 'closed' || room.ended === 'gone') return <RoomClosed byHost={room.ended === 'closed'} />;
+    return <NotHost code={code} />;
   }
   if (!room.state) return <Connecting />;
   const s = room.state;
@@ -99,8 +98,21 @@ function Lobby({ room, token }: { room: Room; token: string }) {
       </Panel>
       <Panel title="The Great Hall"><TvSwitch room={room} /></Panel>
       <Panel title="Settings"><SettingsForm room={room} /></Panel>
-      <Panel title="Your host link"><HostLink code={s.code} token={token} /></Panel>
+      <Panel title="Room">
+        <HostLink code={s.code} token={token} />
+        <hr />
+        <CloseGame room={room} />
+      </Panel>
     </main>
+  );
+}
+
+function CloseGame({ room }: { room: Room }) {
+  return (
+    <>
+      <p class="dim">Finished here, or is someone else hosting next? Closing sends everyone, and the TV, back to the start.</p>
+      <ConfirmButton ask="Close this game for everyone? It cannot be reopened." yes="Close for everyone" onClick={() => room.act({ t: 'host.close' })}>Close this game</ConfirmButton>
+    </>
   );
 }
 
@@ -244,6 +256,7 @@ function Dashboard({ room, token }: { room: Room; token: string }) {
       <main class="stage">
         <Button kind="main" onClick={() => room.act({ t: 'host.rematch' })}>Play again with these players</Button>
         <GameOver state={s} />
+        <CloseGame room={room} />
       </main>
     );
   }
@@ -285,6 +298,8 @@ function Dashboard({ room, token }: { room: Room; token: string }) {
         <HostLink code={s.code} token={token} />
         <hr />
         <ConfirmButton ask="End the game now and reveal every role?" yes="End the game" onClick={() => room.act({ t: 'host.forceEnd' })}>End the game early</ConfirmButton>
+        <hr />
+        <CloseGame room={room} />
       </Panel>
     </main>
   );

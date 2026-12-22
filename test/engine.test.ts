@@ -366,3 +366,81 @@ describe('challenges and announcements', () => {
     expect(code(() => g.host({ t: 'host.announce', text: 'x'.repeat(281) }))).toBe('bad_request');
   });
 });
+
+describe('leaving', () => {
+  const leave = (g: Game, id: string) => g.player(id, { t: 'player.leave' });
+
+  it('frees the seat in the lobby, and keeps it out of a rematch', () => {
+    const g = leave(new Game(8), 'p8');
+    expect(g.s.players).toHaveLength(7);
+    g.start(['p1', 'p2']).host({ t: 'host.forceEnd' });
+    leave(g, 'p3');
+    expect(g.s.players).toHaveLength(7); // the final story still names them
+    g.host({ t: 'host.rematch' });
+    expect(g.s.players.map((p) => p.id)).toEqual(['p1', 'p2', 'p4', 'p5', 'p6', 'p7']);
+  });
+  it('puts a living player out, with their role, and hands on the lead', () => {
+    const g = leave(new Game(8).start(['p1', 'p2']).to('DAY_DISCUSSION'), 'p1');
+    expect(g.p('p1')).toMatchObject({ alive: false, left: true, out: { how: 'left', round: 1 } });
+    expect(g.s).toMatchObject({ phase: 'DAY_DISCUSSION', headId: 'p2', banner: { kind: 'leave', text: 'P1 left the game. They were a Traitor.' } });
+  });
+  it('does not name the role when roles stay secret', () => {
+    const g = leave(new Game(8, { revealRoles: false }).start(['p1', 'p2']).to('DAY_DISCUSSION'), 'p1');
+    expect(g.s.banner!.text).toBe('P1 left the game.');
+  });
+  it('ends the game when it decides it', () => {
+    expect(leave(new Game(6).start(['p1']).to('DAY_DISCUSSION'), 'p1').s).toMatchObject({ phase: 'GAME_OVER', winner: 'faithful' });
+    const g = new Game(6).start(['p1', 'p2']).to('DAY_DISCUSSION');
+    expect(leave(leave(g, 'p3'), 'p4').s).toMatchObject({ phase: 'GAME_OVER', winner: 'traitors' });
+  });
+  it('takes their vote and the votes for them out of the count', () => {
+    const g = new Game(8).start(['p1', 'p2']).to('VOTE').votes('p3>p4 p5>p3 p6>p4');
+    expect(leave(g, 'p3').s.vote).toMatchObject({ ballots: { p6: 'p4' } });
+    expect(g.s.vote!.candidates).not.toContain('p3');
+  });
+  it('banishes the other one when half of a tie leaves', () => {
+    const g = new Game(8).start(['p1', 'p2']).to('VOTE').votes('p3>p4 p5>p6').next();
+    expect(g.s.vote!.stage).toBe(2);
+    expect(leave(g, 'p4').s).toMatchObject({ phase: 'BANISH_REVEAL', reveal: { playerId: 'p6' } });
+  });
+  it('does not leave the night waiting for a Traitor who left', () => {
+    const g = new Game(8).start(['p1', 'p2']).to('NIGHT');
+    const victim = g.s.players.find((p) => p.alive && p.role === 'faithful')!.id;
+    g.player('p1', { t: 'night.choose', targetId: victim }).player('p1', { t: 'night.confirm' });
+    expect(leave(g, 'p2').s).toMatchObject({ phase: 'DAWN_REVEAL', reveal: { playerId: victim } });
+  });
+  it('makes the Traitors choose again when their victim leaves', () => {
+    const g = new Game(8).start(['p1', 'p2']).to('NIGHT');
+    g.player('p1', { t: 'night.choose', targetId: 'p5' }).player('p1', { t: 'night.confirm' });
+    expect(leave(g, 'p5').s).toMatchObject({ phase: 'NIGHT', night: { choices: {}, confirmed: [] } });
+  });
+  it('always reaches an end, whoever leaves and whenever', () => {
+    let seed = 7;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let run = 0; run < 400; run++) {
+      const g = new Game(6 + rnd(15), {
+        finale: rnd(2) > 0, tieBreak: (['host', 'random', 'none'] as const)[rnd(3)]!, nightFallback: rnd(2) ? 'host' : 'random',
+      }).host({ t: 'host.start' });
+      for (let step = 0; g.s.phase !== 'GAME_OVER'; step++) {
+        if (step > 500) throw new Error(`run ${run} is stuck in ${g.s.phase}`);
+        g.rand = rnd(1000) / 1000;
+        const alive = g.s.players.filter((p) => p.alive);
+        if (alive.length === 0) { g.timeout(); continue; } // everyone left during a reveal
+        const one = alive[rnd(alive.length)]!;
+        if (rnd(4) === 0) leave(g, one.id);
+        else if (rnd(3) === 0) g.timeout();
+        else {
+          const other = alive[rnd(alive.length)]!.id;
+          const tries: Intent[] = [
+            { t: 'player.seen' }, { t: 'vote.cast', targetId: other }, { t: 'night.choose', targetId: other },
+            { t: 'night.confirm' }, { t: 'recruit.offer', targetId: other }, { t: 'recruit.answer', accept: rnd(2) > 0 },
+          ];
+          for (const intent of tries) expect(['ok', 'wrong_phase', 'not_allowed', 'bad_target']).toContain(code(() => g.player(one.id, intent)));
+        }
+        const ids = new Set(g.s.players.filter((p) => p.alive).map((p) => p.id));
+        for (const map of [g.s.vote?.ballots, g.s.night?.choices]) for (const [from, to] of Object.entries(map ?? {})) expect(ids.has(from) && ids.has(to)).toBe(true);
+        if (g.s.headId) expect(ids.has(g.s.headId)).toBe(true);
+      }
+    }
+  });
+});

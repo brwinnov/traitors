@@ -89,6 +89,7 @@ If the TV's browser is old or awkward, plug a laptop into the TV or projector an
 - **During play,** watch the TV for the day, the clock, the vote count, who was banished or murdered, and who won. Use your phone for your role and your choices.
 - **The host runs the game from their phone.** Keep that phone private, and do not mirror or cast it to the TV, because it can show secrets.
 - **To play again** with the same players, leave the TV as it is. A brand new game has a new code, so type that one on the TV.
+- **To take the TV out of a game,** press **Leave game** at the top right. The game carries on, and typing its code brings the TV back.
 
 The TV never shows a role that is still secret, a vote that is still open, or what the Traitors are doing.
 
@@ -136,6 +137,17 @@ The offer is private. Players only find out about it in the timeline at the end.
 A countdown sits beside the title. The castle has one lit window for each living player, and a window goes dark when someone leaves the game.
 
 Sound starts on for the host and off for players, so that a dozen phones do not all chime on the call. Change it at the top of the screen.
+
+## Leaving, changing host or finishing
+
+- **One player leaves:** tap **Leave this game** at the bottom of the screen and confirm. That phone goes back to the start page, ready to join or host another game. The others play on.
+  - A living player who leaves is out of the game, and everyone sees their role unless the host turned that off. If the last Traitor leaves, the Faithful win.
+  - After a game, anyone who leaves is not dealt into the next one with the same code.
+  - Leaving is final for that game. If you only closed the page by accident, open the link again and you are back in your seat.
+
+- **Someone else hosts a new game:** the host opens the **Room** panel in the host controls, or scrolls to the bottom of the final screen, and taps **Close this game**. This works at any point and cannot be undone. Every phone goes to a page with a button to host or join another game, and the TV goes back to asking for a code. The new host then taps **Host a game** and shares the new code.
+- **Someone else takes over this game:** use **Copy host link** and send it to that person alone. The game and its players stay as they are.
+- **Nobody closes it:** the game deletes itself after 24 hours without activity.
 
 ## Tips for the host
 

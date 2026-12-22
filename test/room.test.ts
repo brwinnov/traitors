@@ -147,6 +147,24 @@ describe('sockets', () => {
     expect((await Client.open('ZZZZZZ', null)).closed).toBe(CLOSE.ROOM_GONE);
   });
 
+  it('closes the room for everyone, but only for the host', async () => {
+    const { code, hostToken, seats, stub } = await room(1);
+    const host = await Client.open(code, hostToken);
+    await host.send({ t: 'host.tv', on: true });
+    const tv = await Client.open(code, null);
+    const p = await Client.open(code, seats[0]!.playerToken);
+    for (const c of [p, tv]) expect(await c.send({ t: 'host.close' })).toMatchObject({ t: 'error', code: 'not_allowed' });
+    expect(await host.send({ t: 'host.close' })).toMatchObject({ t: 'ack' });
+    await until(() => [host, p, tv].every((c) => c.closed !== null));
+    expect([host, p, tv].map((c) => c.closed)).toEqual([CLOSE.CLOSED, CLOSE.CLOSED, CLOSE.CLOSED]);
+    for (const token of [hostToken, seats[0]!.playerToken, null]) expect((await Client.open(code, token)).closed).toBe(CLOSE.ROOM_GONE);
+    expect((await post(`/api/rooms/${code}/join`, { name: 'Late' })).status).toBe(404);
+    await runInDurableObject(stub, async (_, ctx) => {
+      expect([...ctx.storage.kv.list()]).toEqual([]);
+      expect(await ctx.storage.getAlarm()).toBe(null);
+    });
+  });
+
   it('turns away bad tokens and unknown rooms with a readable reason', async () => {
     const { code } = await room();
     expect((await Client.open(code, 'nope')).closed).toBe(CLOSE.BAD_TOKEN);
@@ -177,6 +195,17 @@ describe('sockets', () => {
     await host.send({ t: 'host.kick', playerId: seats[0]!.playerId });
     await until(() => p.closed !== null);
     expect(p.closed).toBe(CLOSE.KICKED);
+    expect((await Client.open(code, seats[0]!.playerToken)).closed).toBe(CLOSE.BAD_TOKEN);
+  });
+  it('lets a player leave a running game for good', async () => {
+    const { code, hostToken, seats } = await room(8);
+    const host = await Client.open(code, hostToken);
+    const p = await Client.open(code, seats[0]!.playerToken);
+    await host.send({ t: 'host.start' });
+    p.ws.send(JSON.stringify({ id: 1, intent: { t: 'player.leave' } }));
+    await until(() => p.closed !== null && host.state.players[0]!.left);
+    expect(p.closed).toBe(CLOSE.LEFT);
+    expect(host.state.players[0]).toMatchObject({ alive: false, out: { how: 'left' } });
     expect((await Client.open(code, seats[0]!.playerToken)).closed).toBe(CLOSE.BAD_TOKEN);
   });
   it('survives garbage and never sends tokens', async () => {

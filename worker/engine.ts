@@ -16,7 +16,9 @@ export interface Player {
   role: Role | null;
   seen: boolean;
   shield: boolean;
-  out: { how: 'banished' | 'murdered'; round: number } | null;
+  out: { how: 'banished' | 'murdered' | 'left'; round: number } | null;
+  /** Gave up their seat while a game was on. Absent means no. */
+  left?: boolean;
 }
 
 export interface Timer {
@@ -257,10 +259,11 @@ function start(s: GameState, allowSmall: boolean, ctx: Ctx) {
 function rematch(s: GameState): GameState {
   const fresh = createGame(s.code);
   fresh.settings = s.settings;
-  fresh.hostPlayerId = s.hostPlayerId;
+  const staying = s.players.filter((p) => !p.left);
+  fresh.hostPlayerId = staying.some((p) => p.id === s.hostPlayerId) ? s.hostPlayerId : null;
   fresh.tv = s.tv;
   fresh.banner = s.banner; // its id keeps growing, so clients notice the next one
-  fresh.players = s.players.map((p) => ({
+  fresh.players = staying.map((p) => ({
     id: p.id, name: p.name, alive: true, role: null, seen: false, shield: false, out: null,
   }));
   return fresh;
@@ -285,7 +288,7 @@ function endGame(s: GameState, winner: Winner, ctx: Ctx) {
   s.reveal = null;
   s.challenge = null;
   log(s, ctx, 'end', {
-    faithful: 'The Faithful won. Every Traitor was found.',
+    faithful: 'The Faithful won. No Traitor is left.',
     traitors: 'The Traitors won.',
     stopped: 'The host ended the game.',
   }[winner]);
@@ -376,12 +379,68 @@ function eliminate(s: GameState, p: Player, how: 'banished' | 'murdered', ctx: C
   p.alive = false;
   p.shield = false;
   p.out = { how, round: s.round };
+  replaceHead(s, p, ctx);
   const role = s.settings.revealRoles ? ` They were ${roleName(p.role)}.` : '';
   log(s, ctx, how === 'banished' ? 'banish' : 'murder', `${p.name} was ${how}.${role}`);
-  if (s.headId === p.id) {
-    const heirs = livingTraitors(s);
-    s.headId = heirs.length ? pick(heirs, ctx).id : null;
+}
+
+function replaceHead(s: GameState, gone: Player, ctx: Ctx) {
+  if (s.headId !== gone.id) return;
+  const heirs = livingTraitors(s);
+  s.headId = heirs.length ? pick(heirs, ctx).id : null;
+}
+
+/**
+ * A player gives up their seat for good. They stay in the list, because votes and the final story
+ * mention them. If they were alive, everything that was waiting on them has to move on.
+ */
+function leave(s: GameState, p: Player, ctx: Ctx) {
+  p.left = true;
+  if (s.phase === 'GAME_OVER' || !p.alive) return;
+  p.alive = false;
+  p.shield = false;
+  p.seen = true;
+  p.out = { how: 'left', round: s.round };
+  replaceHead(s, p, ctx);
+  const text = `${p.name} left the game.${s.settings.revealRoles ? ` They were ${roleName(p.role)}.` : ''}`;
+  log(s, ctx, 'leave', text);
+  setBanner(s, ctx, 'leave', text);
+
+  // Both reveals look for a winner when they end, so nobody misses the reveal.
+  if (s.phase === 'BANISH_REVEAL' || s.phase === 'DAWN_REVEAL') return;
+  const winner = checkWin(s);
+  if (winner) return endGame(s, winner, ctx);
+
+  if (s.phase === 'ROLE_REVEAL') return hurryIfAllSeen(s, ctx);
+  if (s.vote) {
+    const vote = s.vote;
+    vote.ballots = without(vote.ballots, p.id);
+    vote.candidates = vote.candidates.filter((id) => id !== p.id);
+    // Of a tie, only one is left.
+    if (vote.candidates.length === 1) return banish(s, vote.candidates[0]!, ctx);
   }
+  if (s.night) {
+    const night = s.night;
+    night.choices = without(night.choices, p.id);
+    night.confirmed = night.confirmed.filter((id) => night.choices[id]);
+    if (!recruitPossible(s)) night.recruitOpen = false;
+    if (s.recruit?.status === 'pending' && s.recruit.targetId === p.id) {
+      s.recruit.status = 'refused';
+      log(s, ctx, 'recruit', `${p.name} left without answering the Traitors' offer.`, { secret: true });
+    }
+    if (night.awaitingHost) {
+      if (eligibleVictims(s).length === 0) dawn(s, null, ctx);
+    } else if (livingTraitors(s).every((t) => night.confirmed.includes(t.id))) closeNight(s, ctx);
+  }
+}
+
+/** Drops the choices made by this player and the choices of this player. */
+const without = (choices: Record<string, string>, id: string) =>
+  Object.fromEntries(Object.entries(choices).filter(([from, to]) => from !== id && to !== id));
+
+function hurryIfAllSeen(s: GameState, ctx: Ctx) {
+  const t = s.timer!;
+  if (s.players.every((p) => p.seen) && t.pausedMs === null && t.endsAt > ctx.now + ALL_SEEN_MS) setTimer(s, ALL_SEEN_MS, ctx);
 }
 
 function afterBanish(s: GameState, ctx: Ctx) {
@@ -516,15 +575,11 @@ function playerIntent(s: GameState, me: Player, intent: Intent, ctx: Ctx) {
       requirePhase(s, 'ROLE_REVEAL');
       if (me.seen) return;
       me.seen = true;
-      const t = s.timer!;
-      if (s.players.every((p) => p.seen) && t.pausedMs === null && t.endsAt > ctx.now + ALL_SEEN_MS) {
-        setTimer(s, ALL_SEEN_MS, ctx);
-      }
-      return;
+      return hurryIfAllSeen(s, ctx);
     }
     case 'player.leave':
-      requirePhase(s, 'LOBBY');
-      return removePlayer(s, me.id);
+      if (s.phase === 'LOBBY') return removePlayer(s, me.id);
+      return leave(s, me, ctx);
 
     case 'vote.cast': {
       requirePhase(s, 'VOTE');

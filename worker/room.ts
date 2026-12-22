@@ -131,6 +131,11 @@ export class Room extends DurableObject<Env> {
       const message = parseMessage(data);
       id = message.id;
       const { actor } = ws.deserializeAttachment() as Attachment;
+      if (message.intent.t === 'host.close') {
+        if (actor.kind !== 'host') throw new GameError('not_allowed', 'Only the host can do that.');
+        this.send(ws, { t: 'ack', id });
+        return await this.destroy(CLOSE.CLOSED, 'closed by the host');
+      }
       // The clock goes first: a vote that arrives after the deadline is too late, even if the alarm is not in yet.
       const advanced = this.catchUp();
       let next: GameState;
@@ -140,7 +145,7 @@ export class Room extends DurableObject<Env> {
         if (advanced) await this.commit(this.game);
         throw e;
       }
-      this.dropRemovedPlayers(next);
+      this.dropRemovedPlayers(next, message.intent.t === 'player.leave' ? CLOSE.LEFT : CLOSE.KICKED);
       if (!next.tv) for (const tv of this.ctx.getWebSockets('tv')) tv.close(CLOSE.TV_OFF, 'the TV screen is off');
       await this.commit(next);
       this.send(ws, { t: 'ack', id });
@@ -170,12 +175,13 @@ export class Room extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     if (!this.game) return;
     if (this.catchUp()) return this.commit(this.game, false);
-    if (Date.now() >= this.lastActive() + ROOM_TTL_MS) return this.expire();
+    if (Date.now() >= this.lastActive() + ROOM_TTL_MS) return this.destroy(CLOSE.ROOM_GONE, 'room expired');
     await this.schedule();
   }
 
-  private async expire(): Promise<void> {
-    for (const ws of this.ctx.getWebSockets()) ws.close(CLOSE.ROOM_GONE, 'room expired');
+  /** Sends everyone away and forgets the game. */
+  private async destroy(code: number, reason: string): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) ws.close(code, reason);
     this.game = null;
     this.auth = null;
     await this.ctx.storage.deleteAlarm();
@@ -220,13 +226,13 @@ export class Room extends DurableObject<Env> {
     return id ? { kind: 'player', id } : null;
   }
 
-  private dropRemovedPlayers(next: GameState) {
+  private dropRemovedPlayers(next: GameState, code: number) {
     const auth = this.auth!;
     for (const [token, id] of Object.entries(auth.players)) {
-      if (next.players.some((p) => p.id === id)) continue;
+      if (next.players.some((p) => p.id === id && !p.left)) continue;
       delete auth.players[token];
       this.ctx.storage.kv.put('auth', auth);
-      for (const ws of this.ctx.getWebSockets(`player:${id}`)) ws.close(CLOSE.KICKED, 'removed from the room');
+      for (const ws of this.ctx.getWebSockets(`player:${id}`)) ws.close(code, 'no longer in the room');
     }
   }
 

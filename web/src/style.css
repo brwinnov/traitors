@@ -136,6 +136,7 @@ form.inline, form.join { display: flex; flex-direction: column; gap: .7rem; }
 .how { text-align: left; color: var(--soft); }
 .how summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
 .how ol { padding-left: 1.4rem; display: grid; gap: .5rem; }
+.leave { display: grid; justify-items: center; margin-top: 1.5rem; }
 .how h2 { margin: 1.2rem 0 .4rem; font-size: 1.3rem; }
 .how p { margin: .6rem 0; }
 

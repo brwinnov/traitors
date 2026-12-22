@@ -5,6 +5,7 @@ import type { Room } from '../net';
 import { playPhase, unlockSound } from '../sound';
 import { soundPref, type ScreenKind, type SeatKind } from '../storage';
 import {
+  ConfirmButton, OUT,
   BannerToast, Button, Castle, Clock, PlayerList, PlayerPicker, RoleArt, RoleTag, VoteSummary, nameOf, names, plural, roleText,
 } from '../ui';
 import { Connecting } from './join';
@@ -102,7 +103,21 @@ export function PlayerScreen({ room }: { room: Room }) {
       <main key={`${room.state.phase}${room.state.round}`} class={`stage ${night ? 'stage-night' : ''}`}>
         <PlayerPhase room={room} />
       </main>
+      <LeaveGame key={room.state.phase} room={room} />
     </Frame>
+  );
+}
+
+function LeaveGame({ room }: { room: Room }) {
+  const s = room.state!;
+  const playing = s.phase !== 'LOBBY' && s.phase !== 'GAME_OVER' && s.you?.alive;
+  const ask = playing
+    ? `Leave for good? You will be out of the game${s.settings.revealRoles ? ', and everyone will see your role' : ''}.`
+    : s.phase === 'LOBBY' ? 'Leave this game?' : 'Leave for good? You will not be in the next game with this code.';
+  return (
+    <footer class="leave">
+      <ConfirmButton ask={ask} yes="Leave" onClick={() => room.act({ t: 'player.leave' })}>Leave this game</ConfirmButton>
+    </footer>
   );
 }
 
@@ -135,7 +150,6 @@ function LobbyWait({ room }: { room: Room }) {
         <h2>{plural(s.players.length, 'guest')}</h2>
         <PlayerList state={s} />
       </section>
-      {!s.host && <Button kind="quiet" onClick={() => room.act({ t: 'player.leave' })}>Leave the room</Button>}
     </>
   );
 }
@@ -208,7 +222,7 @@ function Day({ room }: { room: Room }) {
       )}
       <section class="panel">
         <h2>{s.players.filter((p) => p.alive).length} still in the castle</h2>
-        <PlayerList state={s} />
+        <PlayerList discreet state={s} />
       </section>
     </>
   );
@@ -366,7 +380,7 @@ export function GameOver({ state: s }: { state: ClientState }) {
   return (
     <>
       <p class="lead">{{
-        faithful: 'Every Traitor was found.',
+        faithful: 'No Traitor is left in the castle.',
         traitors: 'The castle belongs to them now.',
         stopped: 'The host called it a night.',
       }[s.winner!]}</p>
@@ -377,7 +391,8 @@ export function GameOver({ state: s }: { state: ClientState }) {
             <li key={p.id} class={p.alive ? '' : 'out'}>
               <span class="who">{p.name}</span>
               <span class="tags">
-                <span class="dim">{p.out ? `${p.out.how === 'banished' ? 'Banished' : 'Murdered'}, day ${p.out.round}` : 'Survived'}</span>
+                <span class="dim">{p.out ? `${OUT[p.out.how]}, day ${p.out.round}` : 'Survived'}</span>
+                {p.left && p.out?.how !== 'left' && <span class="tag">Has left</span>}
                 {p.role && <RoleTag role={p.role} />}
               </span>
             </li>

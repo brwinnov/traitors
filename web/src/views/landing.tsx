@@ -8,7 +8,7 @@ import { lastSeat, saveSeat } from '../storage';
 import { Button, Castle } from '../ui';
 
 const GUESTS = Array.from({ length: 11 }, (_, i) => ({
-  id: String(i), name: '', alive: i !== 6 && i !== 9, connected: true, isHost: false, shield: false, out: null,
+  id: String(i), name: '', alive: i !== 6 && i !== 9, connected: true, isHost: false, shield: false, out: null, left: false,
 }));
 
 export function Landing() {

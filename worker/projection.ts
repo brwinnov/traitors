@@ -45,7 +45,7 @@ export function project(s: GameState, viewer: Actor, presence: Presence, now: nu
       (traitorEyes && p.role === 'traitor') ||
       (!p.alive && s.settings.revealRoles);
     return {
-      id: p.id, name: p.name, alive: p.alive, shield: p.shield, out: p.out,
+      id: p.id, name: p.name, alive: p.alive, shield: p.shield, out: p.out, left: p.left === true,
       isHost: p.id === s.hostPlayerId,
       connected: p.id === s.hostPlayerId ? presence.host : presence.players.has(p.id),
       ...(knowsRole && p.role ? { role: p.role } : {}),

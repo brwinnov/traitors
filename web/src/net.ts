@@ -25,14 +25,16 @@ export const createRoom = (human?: string) => post<CreateRoomResponse>('/api/roo
 export const joinRoom = (code: string, name: string, human?: string) => post<JoinResponse>(`/api/rooms/${code}/join`, { name, human });
 
 /** Why a connection ended for good. */
-export type Ending = 'replaced' | 'kicked' | 'bad_token' | 'tv_off' | 'gone';
+export type Ending = 'replaced' | 'kicked' | 'left' | 'bad_token' | 'tv_off' | 'gone' | 'closed';
 
 const ENDINGS: Record<number, Ending> = {
   [CLOSE.REPLACED]: 'replaced',
   [CLOSE.KICKED]: 'kicked',
+  [CLOSE.LEFT]: 'left',
   [CLOSE.BAD_TOKEN]: 'bad_token',
   [CLOSE.TV_OFF]: 'tv_off',
   [CLOSE.ROOM_GONE]: 'gone',
+  [CLOSE.CLOSED]: 'closed',
 };
 
 const PING_EVERY = 25_000;
