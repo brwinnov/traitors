@@ -1,7 +1,7 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { CLOSE, CODE_ALPHABET, type ClientState, type Intent, type ServerEvent } from '../shared/protocol';
+import { CLOSE, CLOSE_FLOODING, CODE_ALPHABET, type ClientState, type Intent, type ServerEvent } from '../shared/protocol';
 import type { GameState } from '../worker/engine';
 import { clientKey } from '../worker/index';
 
@@ -80,7 +80,7 @@ describe('HTTP', () => {
     expect(await attempt(code.toLowerCase(), { name: 'Casey' })).toEqual([201, undefined]);
     expect(await attempt(code, { name: 'p1' })).toEqual([409, 'name_taken']);
     expect(await attempt(code, { name: '<img>' })).toEqual([400, 'bad_name']);
-    expect(await attempt(code, null)).toEqual([400, 'bad_name']);
+    expect(await attempt(code, null)).toEqual([400, 'bad_request']);
     expect(await attempt('ZZZZZZ', { name: 'Dana' })).toEqual([404, 'room_not_found']);
     expect(await attempt('nope', { name: 'Dana' })).toEqual([404, 'room_not_found']);
   });
@@ -100,6 +100,34 @@ describe('HTTP', () => {
 });
 
 describe('sockets', () => {
+  it('refuses oversized and malformed bodies', async () => {
+    const { code } = await (await post('/api/rooms')).json<{ code: string }>();
+    for (const body of [{ name: 'Ann', pad: 'x'.repeat(10_000) }, 'text', null, 7]) {
+      expect((await post(`/api/rooms/${code}/join`, body)).status, JSON.stringify(body)?.slice(0, 20)).toBe(400);
+    }
+    expect((await post(`/api/rooms/${code}/join`, { name: 'Zoé 🦊' })).status).toBe(201);
+  });
+
+  it('hangs up on a connection that floods', async () => {
+    const { code, hostToken } = await (await post('/api/rooms')).json<{ code: string; hostToken: string }>();
+    const host = await Client.open(code, hostToken);
+    for (let i = 0; i < 220; i++) host.ws.send('{}');
+    await until(() => host.closed !== null);
+    expect(host.closed).toBe(CLOSE_FLOODING);
+    expect((await Client.open(code, hostToken)).state.code).toBe(code);
+  });
+
+  it('stops logging announcements at some point', async () => {
+    const { code, hostToken } = await (await post('/api/rooms')).json<{ code: string; hostToken: string }>();
+    const host = await Client.open(code, hostToken);
+    await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(code)), (room) => {
+      const { game } = room as unknown as { game: GameState };
+      game.log = Array.from({ length: 600 }, (_, id) => ({ id, at: 0, round: 0, kind: 'announce', text: 'x' }));
+    });
+    expect(await host.send({ t: 'host.announce', text: 'one more' })).toMatchObject({ t: 'error', code: 'rate_limited' });
+    expect(await host.send({ t: 'host.settings', patch: {} })).toMatchObject({ t: 'ack' });
+  });
+
   it('turns away bad tokens and unknown rooms with a readable reason', async () => {
     const { code } = await room();
     expect((await Client.open(code, 'nope')).closed).toBe(CLOSE.BAD_TOKEN);

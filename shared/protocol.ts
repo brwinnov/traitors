@@ -163,6 +163,9 @@ export const CLOSE = {
   ROOM_GONE: 4404,
 } as const;
 
+/** Sent to a connection that keeps flooding. The client may reconnect after this one. */
+export const CLOSE_FLOODING = 4429;
+
 /** Text frames answered by the runtime itself, without waking the room. */
 export const PING = 'ping';
 export const PONG = 'pong';

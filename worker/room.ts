@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  CLOSE, PING, PONG,
+  CLOSE, CLOSE_FLOODING, PING, PONG,
   type ClientMessage, type ClientState, type ErrorCode, type JoinResponse, type ServerEvent,
 } from '../shared/protocol';
 import {
@@ -12,6 +12,8 @@ import { stats } from './stats';
 const ROOM_TTL_MS = 24 * 60 * 60_000;
 const MAX_MESSAGE_CHARS = 4096;
 const MAX_MESSAGES_PER_10S = 60;
+/** Past this, a connection is not a hasty player but a script. */
+const FLOOD_PER_10S = 200;
 
 /** Kept apart from GameState so that no projection bug can ever reach a token. */
 interface Auth {
@@ -118,7 +120,9 @@ export class Room extends DurableObject<Env> {
     if (!isOpen(ws) || !this.game) return;
     let id: number | null = null;
     try {
-      if (!this.allowMessage(ws)) throw new GameError('rate_limited', 'Slow down a little.');
+      const recent = this.countMessage(ws);
+      if (recent > FLOOD_PER_10S) return ws.close(CLOSE_FLOODING, 'too many messages');
+      if (recent > MAX_MESSAGES_PER_10S) throw new GameError('rate_limited', 'Slow down a little.');
       const message = parseMessage(data);
       id = message.id;
       const { actor } = ws.deserializeAttachment() as Attachment;
@@ -220,14 +224,15 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  private allowMessage(ws: WebSocket): boolean {
+  /** How many messages this connection sent in the current 10 seconds. */
+  private countMessage(ws: WebSocket): number {
     const now = Date.now();
     const t = this.traffic.get(ws);
     if (!t || now - t.since > 10_000) {
       this.traffic.set(ws, { since: now, count: 1 });
-      return true;
+      return 1;
     }
-    return ++t.count <= MAX_MESSAGES_PER_10S;
+    return ++t.count;
   }
 
   private send(ws: WebSocket, event: ServerEvent) {

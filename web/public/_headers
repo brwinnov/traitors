@@ -1,6 +1,7 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' '{SCRIPT_HASH}' https://challenges.cloudflare.com; style-src 'self' '{STYLE_HASH}'; frame-src https://challenges.cloudflare.com; connect-src 'self' wss: ws://localhost:*; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src '{SCRIPT_HASH}' https://challenges.cloudflare.com; style-src '{STYLE_HASH}'; frame-src https://challenges.cloudflare.com; connect-src 'self' wss://traitors.brwinnov.app; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
+  Cross-Origin-Opener-Policy: same-origin
   Referrer-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 

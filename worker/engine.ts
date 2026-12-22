@@ -82,6 +82,9 @@ const fail = (code: ErrorCode, message: string): never => {
 const ROLE_REVEAL_MS = 180_000;
 const ALL_SEEN_MS = 5_000;
 const HOST_DECISION_MS = 60_000;
+/** Far beyond a real game. Keeps a runaway host script from growing the saved game without end. */
+const MAX_LOG = 600;
+const LOGGED_AT_WILL = ['host.announce', 'host.challenge', 'host.challengeEnd', 'host.shield'];
 
 /* --------------------------------------------------------------- helpers */
 
@@ -143,12 +146,16 @@ export function traitorCount(s: GameState): number {
 // Letters, marks and digits of any script, emoji, space and a little punctuation. No < > & " etc.
 const NAME_OK = /^[\p{L}\p{M}\p{N}\p{Emoji_Presentation} '’._-]+$/u;
 
+/** More accents on one letter than any language needs: they spill over the names around it. */
+const STACKED_MARKS = /\p{M}{4}/u;
+
 export function cleanName(raw: unknown): string {
   if (typeof raw !== 'string') return fail('bad_name', 'Enter a name.');
-  const name = raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  // Invisible characters would let someone pass for another player, or show up with no name at all.
+  const name = raw.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}+/gu, '').replace(/\s+/g, ' ').trim();
   const length = [...name].length;
   if (length < 2 || length > 20) fail('bad_name', 'Names are 2 to 20 characters long.');
-  if (!NAME_OK.test(name) || !/[\p{L}\p{N}\p{Emoji_Presentation}]/u.test(name)) {
+  if (!NAME_OK.test(name) || STACKED_MARKS.test(name) || !/[\p{L}\p{N}\p{Emoji_Presentation}]/u.test(name)) {
     fail('bad_name', 'Use letters, numbers, spaces and simple punctuation in your name.');
   }
   return name;
@@ -481,6 +488,7 @@ export function reduce(state: GameState, actor: Actor, intent: Intent, ctx: Ctx)
   const s = structuredClone(state);
   if (intent.t.startsWith('host.')) {
     if (actor.kind !== 'host') fail('not_allowed', 'Only the host can do that.');
+    if (s.log.length >= MAX_LOG && LOGGED_AT_WILL.includes(intent.t)) fail('rate_limited', 'This game has had too many announcements and shields.');
     return hostIntent(s, intent, ctx) ?? s;
   }
   const selfId = actor.kind === 'host' ? s.hostPlayerId : actor.id;

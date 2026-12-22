@@ -16,7 +16,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
 };
 
 const json = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+  Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const error = (code: ErrorCode, message: string, status = STATUS[code] ?? 500) =>
   json({ error: code, message } satisfies ApiError, status);
 
@@ -35,6 +35,25 @@ export function clientKey(request: Request): string {
   const right = tail === undefined ? [] : tail.split(':').filter(Boolean);
   const full = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
   return full.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, '')).join(':');
+}
+
+/** Reads a small JSON body. Stops at the limit instead of loading whatever is sent. Null if it is no JSON object. */
+async function readBody<T>(request: Request, limit = 8192): Promise<Partial<T> | null> {
+  if (!request.body) return null;
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for await (const chunk of request.body as ReadableStream<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > limit) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  try {
+    const value: unknown = JSON.parse(text + decoder.decode());
+    return typeof value === 'object' ? (value as Partial<T> | null) : null;
+  } catch {
+    return null;
+  }
 }
 
 const notHuman = () => error('not_human', 'The human check did not go through. Try again, or reload the page if you cannot see it.');
@@ -59,7 +78,7 @@ export default {
     if (url.pathname === '/api/rooms') {
       if (request.method !== 'POST') return error('bad_request', 'Use POST.', 405);
       if (!(await env.CREATE_LIMITER.limit({ key })).success) return tooFast();
-      const body = await request.json<CreateRoomRequest | null>().catch(() => null);
+      const body = await readBody<CreateRoomRequest>(request);
       if (!(await isHuman(request, env, body?.human, 'host'))) return notHuman();
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = newCode();
@@ -92,14 +111,10 @@ export default {
       if (request.method !== 'POST') return error('bad_request', 'Use POST.', 405);
       if (!(await env.JOIN_LIMITER.limit({ key })).success) return tooFast();
       if (!known) return error('room_not_found', 'No game has that code. Check it with your host.');
-      let body: Partial<JoinRequest> | null;
-      try {
-        body = await request.json();
-      } catch {
-        return error('bad_request', 'That request could not be read.');
-      }
-      if (!(await isHuman(request, env, body?.human, 'join'))) return notHuman();
-      const result = await env.ROOMS.get(env.ROOMS.idFromName(code)).join(body?.name);
+      const body = await readBody<JoinRequest>(request);
+      if (!body) return error('bad_request', 'That request could not be read.');
+      if (!(await isHuman(request, env, body.human, 'join'))) return notHuman();
+      const result = await env.ROOMS.get(env.ROOMS.idFromName(code)).join(body.name);
       return result.ok ? json(result.value, 201) : error(result.code, result.message);
     }
 

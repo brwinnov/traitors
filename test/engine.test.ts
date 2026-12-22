@@ -7,8 +7,14 @@ describe('lobby', () => {
   it('cleans and validates names', () => {
     expect(cleanName('  Ann   Lee ')).toBe('Ann Lee');
     expect(cleanName('Зоя')).toBe('Зоя');
+    // Invisible letters are dropped, so a copy of a name counts as the same name.
+    expect(cleanName('Ann\u3164')).toBe('Ann');
+    expect(cleanName('A\u202En\u200Bn')).toBe('Ann');
+    expect(cleanName('A\u115Fnn\uFE0F')).toBe('Ann');
+    expect(cleanName('สมชายที่')).toBe('สมชายที่');
+    for (const bad of ['\u3164\u3164', 'Zo' + '\u0317'.repeat(8)]) expect(code(() => cleanName(bad))).toBe('bad_name');
     expect(cleanName("O'Neil-2 🦊")).toBe("O'Neil-2 🦊");
-    for (const bad of ['A', 'x'.repeat(21), '<b>hi</b>', 'a&amp;', '...', '', null, 7, 'a\u202Eb', 'a\u200Bb']) {
+    for (const bad of ['A', 'x'.repeat(21), '<b>hi</b>', 'a&amp;', '...', '', null, 7]) {
       expect(code(() => cleanName(bad)), String(bad)).toBe('bad_name');
     }
   });

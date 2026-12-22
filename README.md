@@ -33,7 +33,7 @@ npx wrangler login   # once
 npm run deploy
 ```
 
-This deploys to **https://traitors.brwinnov.app**, set under `routes` in `wrangler.jsonc`. The first deploy creates the DNS record and certificate. It needs:
+This deploys to **https://traitors.brwinnov.app**, set under `routes` in `wrangler.jsonc`. For another address, change it there, in `web/public/_headers` and in `scripts/turnstile.mjs`. The first deploy creates the DNS record and certificate. It needs:
 
 - the `brwinnov.app` zone in the Cloudflare account you log in to
 - no existing DNS record for `traitors.brwinnov.app`

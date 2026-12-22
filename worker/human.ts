@@ -12,7 +12,7 @@ export async function isHuman(request: Request, env: Env, token: unknown, action
   if (!env.TURNSTILE_SECRET || !env.TURNSTILE_SITE_KEY) return true;
   // The check after each deploy plays a game as a script. Its key is new on every deploy.
   if (env.SMOKE_KEY && request.headers.get('x-smoke-key') === env.SMOKE_KEY) return true;
-  if (typeof token !== 'string' || token === '' || token.length > 2048) return false;
+  if (typeof token !== 'string' || !/^[\x21-\x7e]{1,2048}$/.test(token)) return false;
 
   let result: { success: boolean; hostname?: string; action?: string; 'error-codes'?: string[] };
   try {
