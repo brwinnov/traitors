@@ -95,6 +95,14 @@ Players who are out watch the rest without learning any secrets.
 
 A game needs 6 to 20 players.
 
+## Stats and version
+
+The small icon in the bottom right corner of the front page opens `/stats`: visitor totals by country, city, device and browser, games started, and the version now live.
+
+- **Privacy.** Only totals are kept. To avoid counting someone twice, the site holds a salted hash of their address and browser for the current UTC day, then deletes the hashes and the salt at midnight. No cookies, and nothing is stored in the browser. Visitors who send the Global Privacy Control signal are not counted.
+- **What a visitor is.** One browser on one connection on one day. Someone who returns the next day counts again.
+- **Version.** `2026.12.22-14` is the build date and the number of the GitHub deploy run. It links to the exact commit.
+
 ## Project structure
 
 ```
@@ -102,6 +110,7 @@ shared/protocol.ts     every message and view type, used by both sides
 worker/engine.ts       the rules, as pure functions
 worker/projection.ts   what each viewer may see
 worker/room.ts         the Durable Object: sockets, storage, alarms
+worker/stats.ts        visitor and game totals
 worker/index.ts        HTTP routes and rate limits
 web/src/               the Preact site
 test/                  tests

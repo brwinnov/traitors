@@ -14,7 +14,14 @@ for (let i = 0; i < 30; i++) {
   if (page?.ok) break;
   await sleep(10_000);
 }
-check('the site answers', page?.ok && (await page.text()).includes('Traitors Night'));
+const html = page?.ok ? await page.text() : '';
+check('the site answers', html.includes('Traitors Night'));
+
+const script = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
+const version = /\d{4}\.\d\d\.\d\d-\w+/.exec(await (await fetch(site + script)).text())?.[0];
+const run = process.env.GITHUB_RUN_NUMBER;
+check(`version ${version} is live`, version && (!run || version.endsWith(`-${run}`)));
+check('the stats answer', Number.isInteger((await (await fetch(`${site}/api/stats`)).json()).visitors));
 
 const post = async (path, body) => (await fetch(site + path, { method: 'POST', body: JSON.stringify(body ?? {}) })).json();
 

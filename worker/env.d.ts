@@ -1,5 +1,7 @@
 interface Env {
   ROOMS: DurableObjectNamespace<import('./room').Room>;
+  STATS: DurableObjectNamespace<import('./stats').Stats>;
+  STATS_LIMITER: RateLimit;
   CREATE_LIMITER: RateLimit;
   JOIN_LIMITER: RateLimit;
   CONNECT_LIMITER: RateLimit;

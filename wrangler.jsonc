@@ -21,15 +21,22 @@
   },
 
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "STATS", "class_name": "Stats" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["Stats"] }
+  ],
 
   // Per IP address (per /64 for IPv6).
   "ratelimits": [
     { "name": "CREATE_LIMITER", "namespace_id": "7101", "simple": { "limit": 5, "period": 60 } },
     { "name": "JOIN_LIMITER", "namespace_id": "7102", "simple": { "limit": 30, "period": 60 } },
-    { "name": "CONNECT_LIMITER", "namespace_id": "7103", "simple": { "limit": 120, "period": 60 } }
+    { "name": "CONNECT_LIMITER", "namespace_id": "7103", "simple": { "limit": 120, "period": 60 } },
+    { "name": "STATS_LIMITER", "namespace_id": "7104", "simple": { "limit": 60, "period": 60 } }
   ],
 
   // Request URLs carry the seat token on /ws, so keep them out of the logs.

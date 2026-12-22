@@ -3,7 +3,11 @@ import {
   type ApiError, type CreateRoomResponse, type ErrorCode, type JoinRequest,
 } from '../shared/protocol';
 
+import { stats } from './stats';
+import { browserOf, deviceOf, isBrowser } from './visitor';
+
 export { Room } from './room';
+export { Stats } from './stats';
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
   bad_name: 400, bad_request: 400, rate_limited: 429, room_not_found: 404,
@@ -38,16 +42,31 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     const key = clientKey(request);
+    const ua = request.headers.get('user-agent') ?? '';
 
     if (url.pathname === '/api/rooms') {
       if (request.method !== 'POST') return error('bad_request', 'Use POST.', 405);
       if (!(await env.CREATE_LIMITER.limit({ key })).success) return tooFast();
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = newCode();
-        const hostToken = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(code);
+        const hostToken = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(code, isBrowser(ua));
         if (hostToken) return json({ code, hostToken } satisfies CreateRoomResponse, 201);
       }
       return error('server_error', 'Could not open a room. Try again.', 503);
+    }
+
+    if (url.pathname === '/api/visit' && request.method === 'POST') {
+      // Always the same answer: a page has no use for the outcome.
+      if (isBrowser(ua) && (await env.STATS_LIMITER.limit({ key })).success) {
+        const { country = null, city = null } = (request.cf ?? {}) as { country?: string | null; city?: string | null };
+        const touch = url.searchParams.get('touch') === '1';
+        await stats(env).visit({ ip: key, ua, country, city, device: deviceOf(ua, touch), browser: browserOf(ua) });
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/api/stats' && request.method === 'GET') {
+      if (!(await env.STATS_LIMITER.limit({ key })).success) return tooFast();
+      return json(await stats(env).read());
     }
 
     const match = /^\/api\/rooms\/([^/]+)\/(join|ws)$/.exec(url.pathname);

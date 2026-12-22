@@ -7,6 +7,7 @@ import {
   GameError, addPlayer, createGame, reduce, tick, timerDue, type Actor, type Ctx, type GameState,
 } from './engine';
 import { project, type Presence } from './projection';
+import { stats } from './stats';
 
 const ROOM_TTL_MS = 24 * 60 * 60_000;
 const MAX_MESSAGE_CHARS = 4096;
@@ -61,11 +62,12 @@ export class Room extends DurableObject<Env> {
 
   /* ------------------------------------------------- called by the Worker */
 
-  /** Returns the host token, or null if this code is already in use. */
-  async create(code: string): Promise<string | null> {
+  /** Returns the host token, or null if this code is already in use. `counted` games show up in the site stats. */
+  async create(code: string, counted = false): Promise<string | null> {
     if (this.game) return null;
     this.auth = { hostToken: randomToken(), players: {} };
     this.ctx.storage.kv.put('auth', this.auth);
+    this.ctx.storage.kv.put('counted', counted);
     await this.commit(createGame(code));
     return this.auth.hostToken;
   }
@@ -132,6 +134,9 @@ export class Room extends DurableObject<Env> {
       this.dropRemovedPlayers(next);
       await this.commit(next);
       this.send(ws, { t: 'ack', id });
+      if (message.intent.t === 'host.start' && this.ctx.storage.kv.get('counted')) {
+        this.ctx.waitUntil(stats(this.env).gameStarted(next.players.length).catch((e) => console.error('stats failed', e)));
+      }
     } catch (e) {
       if (!(e instanceof GameError)) console.error('intent failed', e);
       const known = e instanceof GameError ? e : new GameError('server_error', 'Something went wrong. Try again.');

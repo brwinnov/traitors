@@ -70,6 +70,9 @@ export function Landing() {
       </details>
       {/* The AGPL asks that everyone who plays over the network can get the source. */}
       <p class="dim"><a href="https://github.com/brwinnov/traitors" rel="noreferrer">Source code</a>, free under the AGPL-3.0</p>
+      <a class="stats-link" href="/stats" aria-label="Stats and version" title="Stats and version" onClick={(e) => { e.preventDefault(); go('/stats'); }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10" /></svg>
+      </a>
     </main>
   );
 }
