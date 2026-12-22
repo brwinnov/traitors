@@ -31,14 +31,19 @@ jobs:
       - run: npm test
 
       - name: Deploy to Cloudflare
+        id: deploy
         if: env.HAS_TOKEN == 'true'
         run: npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Check the live site
+        if: env.HAS_TOKEN == 'true'
+        run: node scripts/smoke.mjs
+
       - name: Explain a refused deploy
-        if: failure() && env.HAS_TOKEN == 'true'
+        if: failure() && steps.deploy.outcome == 'failure'
         run: node scripts/check-cloudflare.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
